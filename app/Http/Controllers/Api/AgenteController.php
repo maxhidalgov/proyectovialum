@@ -219,7 +219,9 @@ class AgenteController extends Controller
                   ->orWhere('nombre', 'like', '%DVH%');
             })
             ->orWhereHas('tipoProducto', fn($q) => $q->where('nombre', 'like', '%idrio%'))
-            ->get();
+            ->get()
+            // Un producto no disponible en cotizaciones (p. ej. componente en normalización) nunca se ofrece como vidrio.
+            ->where('disponible_cotizacion', true);
 
         $vidrios = [];
         foreach ($productos as $p) {

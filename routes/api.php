@@ -196,6 +196,16 @@ Route::middleware('auth:api')->group(function () {
         Route::post('/productos/crear-lote', [ProductoController::class, 'crearLote']);
         Route::put('/productos/{id}', [ProductoController::class, 'update']);
         Route::delete('/productos/{id}', [ProductoController::class, 'destroy']);
+
+        // Normalización de costos de componentes (etapa 1 del recetario). No toca producto_color_proveedor ni listas de precios.
+        Route::get('/normalizacion/formatos', [\App\Http\Controllers\ProductoFormatoController::class, 'index']);
+        Route::post('/normalizacion/formatos', [\App\Http\Controllers\ProductoFormatoController::class, 'store']);
+        Route::put('/normalizacion/formatos/{id}', [\App\Http\Controllers\ProductoFormatoController::class, 'update']);
+        Route::post('/normalizacion/formatos/{id}/confirmar', [\App\Http\Controllers\ProductoFormatoController::class, 'confirmar']);
+        Route::post('/normalizacion/formatos/{id}/dudoso', [\App\Http\Controllers\ProductoFormatoController::class, 'dudoso']);
+        Route::delete('/normalizacion/formatos/{id}', [\App\Http\Controllers\ProductoFormatoController::class, 'destroy']);
+        Route::get('/normalizacion/compras', [\App\Http\Controllers\ProductoFormatoController::class, 'compras']);
+        Route::get('/normalizacion/productos', [\App\Http\Controllers\ProductoFormatoController::class, 'productos']);
     });
 
     Route::get('/proveedores', [ProveedorController::class, 'index']);

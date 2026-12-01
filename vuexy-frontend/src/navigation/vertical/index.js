@@ -93,6 +93,7 @@ const allMenuItems = [
       { title: 'Lista de Precios', to: { name: 'lista-precios' },    icon: { icon: 'mdi-currency-usd' },  permission: 'area_productos' },
       { title: 'Importador',       to: { name: 'importador' },       icon: { icon: 'tabler-file-import' },permission: 'area_productos' },
       { title: 'Inventario',       to: { name: 'inventario' },       icon: { icon: 'mdi-warehouse' },     permission: 'area_productos' },
+      { title: 'Normalización de costos', to: { name: 'normalizacion' }, icon: { icon: 'mdi-scale-balance' }, permission: 'area_productos' },
     ],
   },
 

@@ -85,7 +85,10 @@ class ProductoController extends Controller
                 'listaPrecios.color',
                 'listaPrecios.productoColorProveedor.color',
                 'listaPrecios.productoColorProveedor.proveedor'
-            ])->get();
+            ])
+            // Los componentes creados por la pantalla de normalización no están disponibles en cotizaciones.
+            ->where('disponible_cotizacion', true)
+            ->get();
 
             return response()->json($productos);
         } catch (\Exception $e) {
