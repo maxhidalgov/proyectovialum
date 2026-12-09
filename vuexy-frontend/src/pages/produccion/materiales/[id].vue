@@ -216,11 +216,15 @@
 
       <!-- Total -->
       <div class="d-flex justify-end mt-2 d-print-none">
-        <v-card rounded="lg" min-width="260">
+        <v-card rounded="lg" min-width="420">
           <v-list density="compact" class="pa-2">
             <v-list-item>
-              <template #prepend><span class="text-body-2 text-medium-emphasis">Costo total estimado</span></template>
+              <template #prepend><span class="text-body-2 text-medium-emphasis">Costo total estimado (metros usados)</span></template>
               <template #append><span class="font-weight-bold">{{ formatCLP(costoTotal) }}</span></template>
+            </v-list-item>
+            <v-list-item>
+              <template #prepend><span class="text-body-2 text-medium-emphasis">Costo total con barras completas (incluye sobrante)</span></template>
+              <template #append><span class="font-weight-bold text-warning">{{ formatCLP(costoTotalCompra) }}</span></template>
             </v-list-item>
           </v-list>
         </v-card>
@@ -253,6 +257,8 @@ const otros    = computed(() => [])
 const costoTotal = computed(() => data.value?.materiales.reduce((s, m) => s + (m.costo_total || 0), 0) ?? 0)
 // Lo que se paga al proveedor por los perfiles: barras completas (el costo estimado cuenta solo los metros usados)
 const costoBarrasPedir = computed(() => perfiles.value.reduce((s, m) => s + (m.costo_pedido || 0), 0))
+// Total de la obra comprando las barras completas: perfiles a barra entera + herrajes y vidrios por lo usado
+const costoTotalCompra = computed(() => costoTotal.value - perfiles.value.reduce((s, m) => s + (m.costo_total || 0), 0) + costoBarrasPedir.value)
 
 const stats = computed(() => {
   if (!data.value) return []
@@ -354,7 +360,8 @@ function descargarExcel() {
   }
 
   // Costo total
-  filas.push(csvFila(['COSTO TOTAL ESTIMADO', '', '', costoTotal.value]))
+  filas.push(csvFila(['COSTO TOTAL ESTIMADO (metros usados)', '', '', costoTotal.value]))
+  filas.push(csvFila(['COSTO TOTAL CON BARRAS COMPLETAS (incluye sobrante)', '', '', costoTotalCompra.value]))
 
   const csv = '﻿' + filas.join('\n')
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
