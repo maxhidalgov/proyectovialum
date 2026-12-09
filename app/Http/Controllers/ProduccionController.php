@@ -114,7 +114,7 @@ class ProduccionController extends Controller
         $productoIds = array_column($lista, 'producto_id');
         $colorIds    = array_unique(array_filter(array_column($lista, 'color_id')));
 
-        $productos = Producto::with(['tipoProducto', 'unidad'])
+        $productos = Producto::with(['tipoProducto', 'unidad', 'coloresPorProveedor'])
             ->whereIn('id', $productoIds)
             ->get()
             ->keyBy('id');
@@ -131,8 +131,13 @@ class ProduccionController extends Controller
             // Calcular barras para perfiles (unidad 'm')
             if ($item['unidad'] === 'm' && $item['largo_total_m'] > 0) {
                 $item['barras'] = (int) ceil($item['cantidad'] / $item['largo_total_m']);
+                // costo_total es solo por los metros usados; lo que se paga al proveedor son las barras completas
+                $item['costo_barra']  = $p ? (float) CalculoVentanaService::buscarCostoPorColor($p, $item['color_id']) : 0.0;
+                $item['costo_pedido'] = round($item['barras'] * $item['costo_barra']);
             } else {
-                $item['barras'] = null;
+                $item['barras']       = null;
+                $item['costo_barra']  = null;
+                $item['costo_pedido'] = null;
             }
         }
         unset($item);

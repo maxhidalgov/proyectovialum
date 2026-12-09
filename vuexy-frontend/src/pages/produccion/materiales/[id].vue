@@ -54,7 +54,7 @@
 
       <!-- Stats resumen -->
       <v-row class="mb-5">
-        <v-col v-for="s in stats" :key="s.label" cols="6" sm="3">
+        <v-col v-for="s in stats" :key="s.label" cols="6" sm="4" md>
           <v-card rounded="lg" variant="tonal" :color="s.color">
             <v-card-text class="text-center pa-3">
               <div class="text-h6 font-weight-bold">{{ s.value }}</div>
@@ -80,7 +80,8 @@
               <th class="text-center">Largo barra</th>
               <th class="text-center">Metros necesarios</th>
               <th class="text-center font-weight-bold">Barras a pedir</th>
-              <th class="text-end">Costo estimado</th>
+              <th class="text-end">Costo estimado<br><span class="text-caption text-medium-emphasis">solo metros usados</span></th>
+              <th class="text-end">Costo barras a pedir<br><span class="text-caption text-medium-emphasis">barras completas</span></th>
             </tr>
           </thead>
           <tbody>
@@ -99,6 +100,7 @@
                 </v-chip>
               </td>
               <td class="text-end text-body-2">{{ formatCLP(m.costo_total) }}</td>
+              <td class="text-end text-body-2 font-weight-medium">{{ m.costo_pedido != null ? formatCLP(m.costo_pedido) : '—' }}</td>
             </tr>
           </tbody>
           <tfoot>
@@ -110,6 +112,7 @@
                 </v-chip>
               </td>
               <td class="text-end">{{ formatCLP(perfiles.reduce((s, m) => s + m.costo_total, 0)) }}</td>
+              <td class="text-end">{{ formatCLP(costoBarrasPedir) }}</td>
             </tr>
           </tfoot>
         </v-table>
@@ -248,6 +251,8 @@ const herrajes = computed(() => data.value?.materiales.filter(m => m.unidad !== 
 const otros    = computed(() => [])
 
 const costoTotal = computed(() => data.value?.materiales.reduce((s, m) => s + (m.costo_total || 0), 0) ?? 0)
+// Lo que se paga al proveedor por los perfiles: barras completas (el costo estimado cuenta solo los metros usados)
+const costoBarrasPedir = computed(() => perfiles.value.reduce((s, m) => s + (m.costo_pedido || 0), 0))
 
 const stats = computed(() => {
   if (!data.value) return []
@@ -257,7 +262,8 @@ const stats = computed(() => {
     { label: 'Tipos de perfil',   value: perfiles.value.length, color: 'primary'   },
     { label: 'Barras totales',    value: totalBarras,            color: 'secondary' },
     { label: 'Vidrio total (m²)', value: totalM2.toFixed(2),    color: 'info'      },
-    { label: 'Costo estimado',    value: formatCLP(costoTotal.value), color: 'success' },
+    { label: 'Costo estimado (metros usados)', value: formatCLP(costoTotal.value), color: 'success' },
+    { label: 'Costo barras a pedir', value: formatCLP(costoBarrasPedir.value), color: 'warning' },
   ]
 })
 
@@ -307,15 +313,16 @@ function descargarExcel() {
   // Perfiles
   if (perfiles.value.length) {
     filas.push(csvFila(['PERFILES / BARRAS']))
-    filas.push(csvFila(['Perfil', 'Color', 'Proveedor', 'Largo barra (m)', 'Metros necesarios', 'Barras a pedir', 'Costo estimado']))
+    filas.push(csvFila(['Perfil', 'Color', 'Proveedor', 'Largo barra (m)', 'Metros necesarios', 'Barras a pedir', 'Costo estimado', 'Costo barras a pedir']))
     perfiles.value.forEach(m => filas.push(csvFila([
       m.nombre, m.color || '', m.proveedor || '',
       m.largo_total_m ? m.largo_total_m.toFixed(2) : '',
       m.cantidad.toFixed(2),
       m.barras,
-      m.costo_total
+      m.costo_total,
+      m.costo_pedido
     ])))
-    filas.push(csvFila(['', '', '', '', 'TOTAL barras', perfiles.value.reduce((s, m) => s + (m.barras || 0), 0), perfiles.value.reduce((s, m) => s + m.costo_total, 0)]))
+    filas.push(csvFila(['', '', '', '', 'TOTAL barras', perfiles.value.reduce((s, m) => s + (m.barras || 0), 0), perfiles.value.reduce((s, m) => s + m.costo_total, 0), costoBarrasPedir.value]))
     filas.push('')
   }
 

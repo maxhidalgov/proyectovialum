@@ -9,6 +9,11 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-09 — Resumen de materiales: costo de las barras a pedir
+- **Qué se hizo:** el "Costo estimado" de cada perfil cuenta solo los metros usados; lo que se paga al proveedor son las barras completas. Ahora `resumenMateriales` devuelve `costo_barra` y `costo_pedido` (barras × costo de la barra, mismo cálculo por color del servicio) y la pantalla/Excel muestran la columna "Costo barras a pedir", su total y una tarjeta.
+- **Archivos principales:** `app/Http/Controllers/ProduccionController.php`, `app/Services/CalculoVentanaService.php` (`buscarCostoPorColor` pasó a público), `vuexy-frontend/src/pages/produccion/materiales/[id].vue`.
+- **Pendiente / ojo con:** no hay columna de sobrante (la diferencia entre ambos costos); perfiles sin largo de barra definido muestran "—".
+
 ## 2026-11-18 — Cotizaciones con solo ítems libres quedaban con total $0
 - **Qué se hizo:** `CotizacionController::store()` no sumaba `items_libres` al total (update() sí). Se corrige y una migración idempotente recalcula las cotizaciones en $0 sin ventanas ni líneas Winperfil que tengan líneas (en prod: 205, 220 y 232).
 - **Archivos principales:** `app/Http/Controllers/CotizacionController.php`, `database/migrations/2026_11_18_110000_recalcular_total_cotizaciones_solo_items_libres.php`.

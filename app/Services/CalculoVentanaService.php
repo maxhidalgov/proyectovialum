@@ -3987,7 +3987,7 @@ protected static function calcularVentanaCompuestaBay($ventanaOriginal, $seccion
     }
 
 
-    protected static function buscarCostoPorColor($producto, $colorId = null, $proveedorId = null)
+    public static function buscarCostoPorColor($producto, $colorId = null, $proveedorId = null)
     {
         $colorData = self::encontrarColorProveedor($producto, $colorId, $proveedorId);
         
