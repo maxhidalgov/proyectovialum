@@ -9,6 +9,13 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-10 — Buscador de clientes por palabras
+- **Qué se hizo:** "francisco lo" o "Maximiliano Hidalgo" no encontraban al cliente porque se buscaba el texto completo en un solo campo. Ahora cada palabra debe aparecer en algún campo, en cualquier orden (Cliente::buscarTexto).
+- **Archivos principales:** app/Models/Cliente.php, ClienteController, Api/AgenteController, AgenteLeadsService.
+- **Pendiente / ojo con:** nada.
+
+---
+
 ## 2026-12-10 — Imágenes de ventanas respaldadas en R2 (cotizaciones sin imagen)
 - **Qué se hizo:** las imágenes se guardaban solo en el disco de Railway (se borra en cada deploy) y el respaldo vialum.cl falla. Ahora se guardan también en R2 y el PDF/OT las lee de disco → R2 → URL. Se subieron a R2 las 111 imágenes del repo.
 - **Archivos principales:** app/Http/Controllers/CotizacionController.php (respaldarImagenVentanaEnR2, leerImagenVentana).

@@ -166,11 +166,7 @@ class AgenteController extends Controller
     private function toolBuscarCliente(array $input): array
     {
         $q = $input['q'] ?? '';
-        return Cliente::where('razon_social', 'like', "%{$q}%")
-            ->orWhere('first_name', 'like', "%{$q}%")
-            ->orWhere('last_name', 'like', "%{$q}%")
-            ->orWhere('identification', 'like', "%{$q}%")
-            ->orWhere('email', 'like', "%{$q}%")
+        return Cliente::buscarTexto($q, ['razon_social', 'first_name', 'last_name', 'identification', 'email'])
             ->limit(5)
             ->get(['id', 'razon_social', 'first_name', 'last_name', 'email', 'phone', 'identification'])
             ->map(fn($c) => [

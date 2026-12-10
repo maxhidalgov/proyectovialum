@@ -167,11 +167,7 @@ class AgenteLeadsService
         $q = $input['q'] ?? '';
         if (!$q) return [];
 
-        return Cliente::where('razon_social', 'like', "%{$q}%")
-            ->orWhere('first_name', 'like', "%{$q}%")
-            ->orWhere('last_name', 'like', "%{$q}%")
-            ->orWhere('identification', 'like', "%{$q}%")
-            ->orWhere('phone', 'like', "%{$q}%")
+        return Cliente::buscarTexto($q, ['razon_social', 'first_name', 'last_name', 'identification', 'phone'])
             ->limit(4)
             ->get(['id', 'razon_social', 'first_name', 'last_name', 'phone', 'comuna'])
             ->map(fn ($c) => [

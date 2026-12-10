@@ -285,10 +285,7 @@ public function buscar(Request $request)
 {
     $query = $request->input('q');
 
-    $clientes = \App\Models\Cliente::where('razon_social', 'like', "%{$query}%")
-        ->orWhere('first_name', 'like', "%{$query}%")
-        ->orWhere('last_name', 'like', "%{$query}%")
-        ->orWhere('identification', 'like', "%{$query}%")
+    $clientes = \App\Models\Cliente::buscarTexto($query)
         ->limit(20)
         ->get();
 
