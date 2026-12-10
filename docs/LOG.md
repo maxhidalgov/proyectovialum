@@ -9,6 +9,13 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-10 — Imágenes de ventanas respaldadas en R2 (cotizaciones sin imagen)
+- **Qué se hizo:** las imágenes se guardaban solo en el disco de Railway (se borra en cada deploy) y el respaldo vialum.cl falla. Ahora se guardan también en R2 y el PDF/OT las lee de disco → R2 → URL. Se subieron a R2 las 111 imágenes del repo.
+- **Archivos principales:** app/Http/Controllers/CotizacionController.php (respaldarImagenVentanaEnR2, leerImagenVentana).
+- **Pendiente / ojo con:** cotizaciones ya afectadas (ej. 274) hay que abrirlas y guardarlas de nuevo para regenerar la imagen. Requiere R2_* en Railway.
+
+---
+
 ## 2026-12-09 — Resumen de materiales: costo de las barras a pedir
 - **Qué se hizo:** el "Costo estimado" de cada perfil cuenta solo los metros usados; lo que se paga al proveedor son las barras completas. Ahora `resumenMateriales` devuelve `costo_barra` y `costo_pedido` (barras × costo de la barra, mismo cálculo por color del servicio) y la pantalla/Excel muestran la columna "Costo barras a pedir", su total y una tarjeta.
 - **Archivos principales:** `app/Http/Controllers/ProduccionController.php`, `app/Services/CalculoVentanaService.php` (`buscarCostoPorColor` pasó a público), `vuexy-frontend/src/pages/produccion/materiales/[id].vue`.

@@ -238,6 +238,7 @@ public function store(Request $request)
                         $imageName = 'cotizacion_' . $cotizacion->id . '_ventana_' . $index . '_' . time() . '.png';
                         $localPath = 'imagenes_ventanas/' . $imageName;
                         Storage::disk('public')->put($localPath, $imageData);
+                        $this->respaldarImagenVentanaEnR2($imageName, $imageData);
 
                         if (isset($ventanasGuardadas[$index])) {
                             $ventanasGuardadas[$index]->update(['imagen' => $imageName]);
@@ -559,6 +560,7 @@ public function store(Request $request)
                         $localPath = 'imagenes_ventanas/' . $imageName;
 
                         Storage::disk('public')->put($localPath, $imageData);
+                        $this->respaldarImagenVentanaEnR2($imageName, $imageData);
 
                         if (isset($ventanasEnOrden[$index])) {
                             $ventanasEnOrden[$index]->update(['imagen' => $imageName]);
@@ -667,16 +669,7 @@ public function store(Request $request)
         foreach ($cotizacion->ventanas as $ventana) {
             if ($ventana->imagen) {
                 try {
-                    // 1) Check local storage first (works in local dev and if images were stored locally)
-                    $localPath = storage_path('app/public/imagenes_ventanas/' . $ventana->imagen);
-                    if (file_exists($localPath)) {
-                        $data = file_get_contents($localPath);
-                    } else {
-                        // 2) Fallback: fetch from external FTP/URL (production with vialum.cl FTP)
-                        $url = $imageBaseUrl . '/' . $ventana->imagen;
-                        $ctx = stream_context_create(['http' => ['timeout' => 5]]);
-                        $data = @file_get_contents($url, false, $ctx);
-                    }
+                    $data = $this->leerImagenVentana($ventana->imagen, $imageBaseUrl);
                     if ($data !== false) {
                         $imagenesBase64[$ventana->id] = 'data:image/png;base64,' . base64_encode($data);
                     }
@@ -888,14 +881,7 @@ public function store(Request $request)
         foreach ($cotizacion->ventanas as $ventana) {
             if ($ventana->imagen) {
                 try {
-                    $localPath = storage_path('app/public/imagenes_ventanas/' . $ventana->imagen);
-                    if (file_exists($localPath)) {
-                        $data = file_get_contents($localPath);
-                    } else {
-                        $url = $imageBaseUrl . '/' . $ventana->imagen;
-                        $ctx = stream_context_create(['http' => ['timeout' => 5]]);
-                        $data = @file_get_contents($url, false, $ctx);
-                    }
+                    $data = $this->leerImagenVentana($ventana->imagen, $imageBaseUrl);
                     if ($data !== false) {
                         $imagenesBase64[$ventana->id] = 'data:image/png;base64,' . base64_encode($data);
                     }
@@ -1379,6 +1365,45 @@ public function store(Request $request)
         ]);
     }
 
+    /**
+     * Las imágenes de ventanas se guardan en disco local (efímero en Railway: se borra en cada deploy)
+     * y, como respaldo durable, en R2. Falla en silencio: el PDF no debe caer por esto.
+     */
+    private function respaldarImagenVentanaEnR2(string $imageName, string $imageData): void
+    {
+        try {
+            if (config('filesystems.disks.r2.key')) {
+                Storage::disk('r2')->put('imagenes_ventanas/' . $imageName, $imageData);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('R2: no se pudo respaldar imagen ' . $imageName . ': ' . $e->getMessage());
+        }
+    }
+
+    /** Lee la imagen de una ventana: 1) disco local, 2) R2, 3) URL externa (legado vialum.cl). false si no hay. */
+    private function leerImagenVentana(string $imageName, string $imageBaseUrl)
+    {
+        $localPath = storage_path('app/public/imagenes_ventanas/' . $imageName);
+        if (file_exists($localPath)) {
+            return file_get_contents($localPath);
+        }
+        try {
+            if (config('filesystems.disks.r2.key')) {
+                $r2 = Storage::disk('r2');
+                if ($r2->exists('imagenes_ventanas/' . $imageName)) {
+                    $data = $r2->get('imagenes_ventanas/' . $imageName);
+                    // Cachear en local para las próximas lecturas (hasta el siguiente deploy)
+                    try { Storage::disk('public')->put('imagenes_ventanas/' . $imageName, $data); } catch (\Throwable $e) {}
+                    return $data;
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('R2: no se pudo leer imagen ' . $imageName . ': ' . $e->getMessage());
+        }
+        $ctx = stream_context_create(['http' => ['timeout' => 3]]);
+        return @file_get_contents($imageBaseUrl . '/' . $imageName, false, $ctx);
+    }
+
     public function subirImagenes(Request $request, $id)
     {
         $cotizacion = Cotizacion::findOrFail($id);
@@ -1400,6 +1425,7 @@ public function store(Request $request)
 
                 // Guardar localmente (para PDF y OT)
                 Storage::disk('public')->put('imagenes_ventanas/' . $imageName, $imageData);
+                $this->respaldarImagenVentanaEnR2($imageName, $imageData);
 
                 // Subir a FTP cPanel (almacenamiento permanente)
                 try {
