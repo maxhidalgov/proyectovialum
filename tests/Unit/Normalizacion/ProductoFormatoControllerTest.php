@@ -189,6 +189,17 @@ class ProductoFormatoControllerTest extends NormalizacionTestCase
         $this->assertContains('envase_referencia', array_column($fila['alertas'], 'tipo'));
     }
 
+    public function test_proveedor_nuevo_reutiliza_el_existente_aunque_cambie_la_escritura(): void
+    {
+        $existente = Proveedor::create(['nombre' => 'Comercial Soluex Ltda.']);
+        $otro = Proveedor::create(['nombre' => 'Comercial Otra SpA']);
+        $linea = $this->lineaHotmelt();
+        $fila = $this->ctrl()->store($this->req($this->datosHotmelt($linea->id)))->getData(true)['data'];   // 'COMERCIAL SOLUEX SpA'
+        $this->assertSame($existente->id, $fila['proveedor']['id']);
+        $this->assertSame(2, Proveedor::count());   // no creó otro Soluex ni confundió a «Comercial Otra»
+        $this->assertNotSame($otro->id, $fila['proveedor']['id']);
+    }
+
     public function test_los_productos_nuevos_no_aparecen_en_el_listado_de_productos_del_cotizador(): void
     {
         Producto::create(['nombre' => 'Cristal Claro 4mm']);

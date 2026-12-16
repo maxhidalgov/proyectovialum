@@ -219,6 +219,12 @@ const debounce = fn => { clearTimeout(timer); timer = setTimeout(fn, 350) }
 
 // ── Datos de apoyo ───────────────────────────────────────────────────────────
 const proveedores = ref([])
+// Nombre comparable: sin tildes, puntuación ni sufijos societarios (SpA, Ltda, S.A., EIRL…). Igual que el servidor.
+const claveProveedor = n => (n || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/[^a-z0-9 ]+/g, ' ').replace(/\b(spa|ltda|limitada|sa|eirl|sociedad anonima|s a|s p a)\b/g, ' ').replace(/\s+/g, ' ').trim()
+async function recargarProveedores() {
+  try { proveedores.value = (await axios.get('/api/proveedores')).data } catch (e) { /* se queda con la lista anterior */ }
+}
 const colores = ref([])
 async function cargarApoyo() {
   try {
@@ -330,7 +336,8 @@ function abrirNueva(l) {
   f.value = vacio()
   productosOpc.value = []
   if (l) {
-    const prov = proveedores.value.find(p => l.proveedor_emisor && l.proveedor_emisor.toLowerCase().includes((p.nombre || '').toLowerCase().split(' ')[0]) && (p.nombre || '').length > 2)
+    const clave = claveProveedor(l.proveedor_emisor)
+    const prov = clave ? proveedores.value.find(p => claveProveedor(p.nombre) === clave) : null
     Object.assign(f.value, {
       productoModo: 'nuevo', producto_nuevo_nombre: l.nombre,
       proveedorModo: prov ? 'existente' : 'nuevo', proveedor_id: prov?.id ?? null, proveedor_nuevo_nombre: prov ? '' : l.proveedor_emisor,
@@ -412,6 +419,7 @@ async function guardar(confirmarTambien) {
     aviso(confirmarTambien ? 'Ficha guardada y confirmada' : 'Ficha guardada como propuesta')
     dialogo.value = false
     await cargarFichas()
+    await recargarProveedores()
     if (tab.value === 'compras') await cargarCompras()
   } catch (e) {
     errores.value = e.response?.data?.errors || { error: e.response?.data?.message || 'No se pudo guardar' }

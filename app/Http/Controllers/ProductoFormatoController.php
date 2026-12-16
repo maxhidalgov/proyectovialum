@@ -147,7 +147,8 @@ class ProductoFormatoController extends Controller
             $proveedorId = $datos['proveedor_id'] ?? null;
             if (!$proveedorId && !empty($datos['proveedor_nuevo']['nombre'])) {
                 $nombre = trim($datos['proveedor_nuevo']['nombre']);
-                $existente = Proveedor::whereRaw('LOWER(nombre) = ?', [mb_strtolower($nombre)])->first();
+                $clave = self::claveProveedor($nombre);
+                $existente = $clave === '' ? null : Proveedor::select('id', 'nombre')->get()->first(fn($p) => self::claveProveedor($p->nombre) === $clave);
                 $proveedorId = $existente?->id ?? Proveedor::create(['nombre' => $nombre])->id;
             }
 
@@ -381,5 +382,15 @@ class ProductoFormatoController extends Controller
             }
         }
         return $a;
+    }
+
+    /** Nombre de proveedor comparable: sin tildes, mayúsculas, puntuación ni sufijos societarios (SpA, Ltda, S.A., EIRL…). */
+    public static function claveProveedor(string $nombre): string
+    {
+        $n = mb_strtolower(trim($nombre));
+        $n = strtr($n, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n']);
+        $n = preg_replace('/[^a-z0-9 ]+/', ' ', $n);
+        $n = preg_replace('/\b(spa|ltda|limitada|sa|eirl|sociedad anonima|s a|s p a)\b/', ' ', $n);
+        return trim(preg_replace('/\s+/', ' ', $n));
     }
 }
