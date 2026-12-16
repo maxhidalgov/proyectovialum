@@ -212,6 +212,15 @@ Route::middleware('auth:api')->group(function () {
         // Calculadora de termopanel fabricado (etapa 2): solo lectura, no se conecta a cotizaciones ni a ventanas.
         Route::get('/normalizacion/calculadora/opciones', [\App\Http\Controllers\CalculadoraTermopanelController::class, 'opciones']);
         Route::post('/normalizacion/calculadora', [\App\Http\Controllers\CalculadoraTermopanelController::class, 'calcular']);
+
+        // Recetas de termopanel guardadas y versionadas (etapa 3): una lista compartida, sin conexión a ventanas ni cotizaciones.
+        Route::get('/normalizacion/recetas', [\App\Http\Controllers\RecetaTermopanelController::class, 'index']);
+        Route::post('/normalizacion/recetas', [\App\Http\Controllers\RecetaTermopanelController::class, 'store']);
+        Route::get('/normalizacion/recetas/{id}', [\App\Http\Controllers\RecetaTermopanelController::class, 'show']);
+        Route::put('/normalizacion/recetas/{id}', [\App\Http\Controllers\RecetaTermopanelController::class, 'update']);
+        Route::post('/normalizacion/recetas/{id}/versiones', [\App\Http\Controllers\RecetaTermopanelController::class, 'nuevaVersion']);
+        Route::get('/normalizacion/recetas/{id}/versiones/{numero}', [\App\Http\Controllers\RecetaTermopanelController::class, 'version']);
+        Route::get('/normalizacion/recetas/{id}/comparar', [\App\Http\Controllers\RecetaTermopanelController::class, 'comparar']);
     });
 
     Route::get('/proveedores', [ProveedorController::class, 'index']);

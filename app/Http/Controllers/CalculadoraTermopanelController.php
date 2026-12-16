@@ -55,9 +55,10 @@ class CalculadoraTermopanelController extends Controller
         ]);
     }
 
-    public function calcular(Request $request)
+    /** Reglas de validación del cálculo (se reutilizan al guardar una receta). */
+    public static function reglasCalculo(): array
     {
-        $datos = $request->validate([
+        return [
             'ancho_mm'                 => ['required', 'numeric', 'gt:0', 'max:10000'],
             'alto_mm'                  => ['required', 'numeric', 'gt:0', 'max:10000'],
             'componentes'              => ['required', 'array', 'min:1', 'max:30'],
@@ -69,8 +70,17 @@ class CalculadoraTermopanelController extends Controller
             'componentes.*.fuente'     => ['nullable', 'array'],
             'componentes.*.fuente.tipo' => ['nullable', 'in:ficha,catalogo'],
             'componentes.*.fuente.id'  => ['nullable', 'integer'],
-        ]);
+        ];
+    }
 
+    public function calcular(Request $request)
+    {
+        return response()->json(['data' => $this->calcularDatos($request->validate(self::reglasCalculo()))]);
+    }
+
+    /** Calcula con los precios de hoy a partir de datos ya validados (no escribe nada). */
+    public function calcularDatos(array $datos): array
+    {
         $componentes = [];
         foreach ($datos['componentes'] as $c) {
             $c['fuente'] = $this->resolverFuente($c['fuente'] ?? null);
@@ -78,11 +88,10 @@ class CalculadoraTermopanelController extends Controller
         }
 
         try {
-            $res = CalculadoraTermopanelService::calcular((float) $datos['ancho_mm'], (float) $datos['alto_mm'], $componentes);
+            return CalculadoraTermopanelService::calcular((float) $datos['ancho_mm'], (float) $datos['alto_mm'], $componentes);
         } catch (\InvalidArgumentException $e) {
             throw ValidationException::withMessages(['ancho_mm' => [$e->getMessage()]]);
         }
-        return response()->json(['data' => $res]);
     }
 
     /** Busca la fuente de precio (solo lectura). */
