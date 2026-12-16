@@ -219,10 +219,10 @@ class CalculadoraTermopanelService
             ['clave' => 'separador', 'etiqueta' => 'Separador', 'forma' => 'perimetro', 'params' => ['base' => 'marco', 'descuento_lado_mm' => 12.5, 'veces' => 1, 'merma_pct' => 15], 'estados' => ['merma_pct' => 'provisional'], 'tipo_fuente' => 'ficha'],
             ['clave' => 'esquineros', 'etiqueta' => 'Esquineros', 'forma' => 'unidades', 'params' => ['cantidad' => 4, 'merma_pct' => 0], 'estados' => [], 'tipo_fuente' => 'ficha'],
             ['clave' => 'sales', 'etiqueta' => 'Sales (dentro del separador)', 'forma' => 'peso_por_metro', 'params' => ['base' => 'vidrio', 'cantidad_por_metro' => 0.040, 'unidad_cantidad' => 'kg', 'descuento_lado_mm' => 0, 'merma_pct' => 0], 'estados' => ['cantidad_por_metro' => 'provisional'], 'tipo_fuente' => 'ficha'],
-            ['clave' => 'butilo', 'etiqueta' => 'Butilo (ambas caras)', 'forma' => 'perimetro', 'params' => ['base' => 'vidrio', 'descuento_lado_mm' => 0, 'veces' => 2, 'merma_pct' => null], 'estados' => ['merma_pct' => 'pendiente'], 'tipo_fuente' => 'ficha'],
-            ['clave' => 'hotmelt', 'etiqueta' => 'Hotmelt', 'forma' => 'volumen_seccion', 'params' => ['base' => 'vidrio', 'ancho_separador_mm' => 9.5, 'holgura_butilo_mm' => 0.5, 'densidad_g_cm3' => 0.97129, 'descuento_lado_mm' => 0, 'merma_pct' => null], 'estados' => ['holgura_butilo_mm' => 'provisional', 'densidad_g_cm3' => 'provisional', 'merma_pct' => 'pendiente'], 'tipo_fuente' => 'ficha'],
-            ['clave' => 'mano_obra', 'etiqueta' => 'Mano de obra', 'forma' => 'fijo', 'params' => ['monto' => null], 'estados' => ['monto' => 'pendiente'], 'tipo_fuente' => 'ninguna'],
-            ['clave' => 'otros', 'etiqueta' => 'Otros materiales', 'forma' => 'fijo', 'params' => ['monto' => null], 'estados' => ['monto' => 'pendiente'], 'tipo_fuente' => 'ninguna'],
+            ['clave' => 'butilo', 'etiqueta' => 'Butilo (ambas caras)', 'forma' => 'perimetro', 'params' => ['base' => 'vidrio', 'descuento_lado_mm' => 0, 'veces' => 2, 'merma_pct' => 20], 'estados' => ['merma_pct' => 'provisional'], 'tipo_fuente' => 'ficha'],
+            ['clave' => 'hotmelt', 'etiqueta' => 'Hotmelt', 'forma' => 'volumen_seccion', 'params' => ['base' => 'vidrio', 'ancho_separador_mm' => 9.5, 'holgura_butilo_mm' => 0.5, 'densidad_g_cm3' => 0.97129, 'descuento_lado_mm' => 0, 'merma_pct' => 10], 'estados' => ['holgura_butilo_mm' => 'provisional', 'densidad_g_cm3' => 'provisional', 'merma_pct' => 'provisional'], 'tipo_fuente' => 'ficha'],
+            ['clave' => 'mano_obra', 'etiqueta' => 'Mano de obra', 'forma' => 'fijo', 'params' => ['monto' => 0], 'estados' => ['monto' => 'definido'], 'tipo_fuente' => 'ninguna'],
+            ['clave' => 'otros', 'etiqueta' => 'Otros materiales', 'forma' => 'fijo', 'params' => ['monto' => 0], 'estados' => ['monto' => 'provisional'], 'tipo_fuente' => 'ninguna'],
         ];
     }
 }
