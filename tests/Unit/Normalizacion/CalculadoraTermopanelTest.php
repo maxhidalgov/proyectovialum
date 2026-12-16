@@ -21,7 +21,7 @@ class CalculadoraTermopanelTest extends NormalizacionTestCase
     private function consumos(float $a, float $h): array
     {
         $out = [];
-        foreach (Calc::recetaBase() as $c) {
+        foreach (Calc::ligarHotmeltAlSeparador(Calc::recetaBase()) as $c) {
             if ($c['forma'] === 'fijo') {
                 continue;
             }
@@ -41,23 +41,61 @@ class CalculadoraTermopanelTest extends NormalizacionTestCase
         $c = $this->consumos(1000, 1000);
         $this->assertEqualsWithDelta(1.2, $c['cristal_exterior']['cantidad'], 1e-9);
         $this->assertEqualsWithDelta(2.4, $c['cristal_exterior']['cantidad'] + $c['cristal_interior']['cantidad'], 1e-9);   // 2,4 m²
-        $this->assertEqualsWithDelta(4.4988, $c['separador']['cantidad'], 1e-4);       // marco 978×978 → 3,912 m × 1,15 ≈ 4,50 m
+        $this->assertEqualsWithDelta(4.485, $c['separador']['cantidad'], 1e-4);        // marco 975×975 (25 mm menos) → 3,9 m × 1,15 = 4,485 m
         $this->assertEquals(4, $c['esquineros']['cantidad']);
         $this->assertEqualsWithDelta(0.16, $c['sales']['cantidad'], 1e-9);              // 0,040 kg/m × 4 m
         $this->assertSame('kg', $c['sales']['unidad']);
         $this->assertEqualsWithDelta(8.0, $c['butilo']['cantidad'], 1e-9);              // 2 × (2a + 2b), sin pérdida
-        $this->assertEqualsWithDelta(258.363, $c['hotmelt']['cantidad'], 0.01);         // 9,5 × 7 mm: ≈ 64,6 g/m × 4 m, sin pérdida
+        $this->assertEqualsWithDelta(485.645, $c['hotmelt']['cantidad'], 0.01);         // 10 × 12,5 mm: ≈ 121,4 g/m × 4 m, sin pérdida
         $this->assertSame('g', $c['hotmelt']['unidad']);
+    }
+
+    public function test_hotmelt_ligado_al_separador_ancho_mas_holgura_y_fondo_igual_al_descuento(): void
+    {
+        $receta = Calc::recetaBase();
+        $hot = fn(array $r) => array_values(array_filter(Calc::ligarHotmeltAlSeparador($r), fn($c) => $c['clave'] === 'hotmelt'))[0];
+
+        $h = $hot($receta);
+        $this->assertEqualsWithDelta(10.0, $h['params']['ancho_mm'], 1e-9);     // 9,5 + 0,5
+        $this->assertEqualsWithDelta(12.5, $h['params']['fondo_mm'], 1e-9);     // descuento por lado del separador
+        $this->assertSame('definido', $h['estados']['fondo_mm']);
+        $this->assertSame('provisional', $h['estados']['ancho_mm']);             // la holgura del butilo es aproximada
+
+        // Otro separador y otro descuento: el hotmelt los sigue solo
+        foreach ($receta as &$c) {
+            if ($c['clave'] === 'separador') {
+                $c['params']['descuento_lado_mm'] = 14;
+            }
+            if ($c['clave'] === 'hotmelt') {
+                $c['params']['ancho_separador_mm'] = 11.5;
+            }
+        }
+        unset($c);
+        $h2 = $hot($receta);
+        $this->assertEqualsWithDelta(12.0, $h2['params']['ancho_mm'], 1e-9);
+        $this->assertEqualsWithDelta(14.0, $h2['params']['fondo_mm'], 1e-9);
+
+        // Lo que tipee el cliente en ancho/fondo del hotmelt no pisa el vínculo
+        foreach ($receta as &$c) {
+            if ($c['clave'] === 'hotmelt') {
+                $c['params']['ancho_mm'] = 99;
+                $c['params']['fondo_mm'] = 99;
+            }
+        }
+        unset($c);
+        $h3 = $hot($receta);
+        $this->assertEqualsWithDelta(12.0, $h3['params']['ancho_mm'], 1e-9);
+        $this->assertEqualsWithDelta(14.0, $h3['params']['fondo_mm'], 1e-9);
     }
 
     public function test_consumos_500x500(): void
     {
         $c = $this->consumos(500, 500);
         $this->assertEqualsWithDelta(0.6, $c['cristal_exterior']['cantidad'] + $c['cristal_interior']['cantidad'], 1e-9);
-        $this->assertEqualsWithDelta(2.1988, $c['separador']['cantidad'], 1e-4);        // marco 478×478 → 1,912 m × 1,15
+        $this->assertEqualsWithDelta(2.185, $c['separador']['cantidad'], 1e-4);         // marco 475×475 → 1,9 m × 1,15
         $this->assertEqualsWithDelta(0.08, $c['sales']['cantidad'], 1e-9);
         $this->assertEqualsWithDelta(4.0, $c['butilo']['cantidad'], 1e-9);
-        $this->assertEqualsWithDelta(129.182, $c['hotmelt']['cantidad'], 0.01);
+        $this->assertEqualsWithDelta(242.823, $c['hotmelt']['cantidad'], 0.01);
     }
 
     public function test_hotmelt_por_ancho_fondo_y_densidad(): void
@@ -140,11 +178,11 @@ class CalculadoraTermopanelTest extends NormalizacionTestCase
         $c = $this->porClave($res);
 
         $this->assertEqualsWithDelta(1.2 * 6334, $c['cristal_exterior']['costo'], 0.01);
-        $this->assertEqualsWithDelta(4.4988 * 211.5, $c['separador']['costo'], 0.1);       // $282 − 25 % = $211,50/m
+        $this->assertEqualsWithDelta(4.485 * 211.5, $c['separador']['costo'], 0.1);       // $282 − 25 % = $211,50/m
         $this->assertEqualsWithDelta(4 * 18, $c['esquineros']['costo'], 1e-6);
         $this->assertEqualsWithDelta(0.16 * 1934.92, $c['sales']['costo'], 0.01);
         $this->assertEqualsWithDelta(8 * 65.8, $c['butilo']['costo'], 0.01);              // sin pérdida: parcial
-        $this->assertEqualsWithDelta(0.258363 * 6008, $c['hotmelt']['costo'], 0.1);          // g → kg
+        $this->assertEqualsWithDelta(0.485645 * 6008, $c['hotmelt']['costo'], 0.1);          // g → kg
 
         $this->assertSame('incompleto', $res['estado_total']);
         $this->assertNull($res['total']);                                                   // jamás un costo incompleto como total

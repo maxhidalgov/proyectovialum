@@ -78,6 +78,7 @@
                 <template v-for="k in clavesParams(c)" :key="k">
                   <VSelect v-if="k === 'base'" v-model="c.params.base" :items="['vidrio', 'marco']" label="Base del perímetro" density="compact" hide-details style="width:130px" />
                   <VSelect v-else-if="k === 'unidad_cantidad'" v-model="c.params.unidad_cantidad" :items="['kg', 'g']" label="Unidad" density="compact" hide-details style="width:90px" />
+                  <VTextField v-else-if="esLigado(c, k)" :model-value="valorLigado(c, k)" type="number" disabled :label="etiquetaParam[k] + ' · del separador'" density="compact" hide-details style="width:150px" />
                   <VTextField v-else :model-value="c.params[k]" type="number" step="any" min="0" :label="etiquetaParam[k] || k" density="compact" hide-details style="width:130px"
                     :placeholder="(c.estados[k] || 'definido') === 'pendiente' ? 'pendiente' : ''" @update:model-value="v => cambiar(c, k, v)">
                     <template #append-inner>
@@ -119,7 +120,7 @@ const clp = (n, d = 0) => (n == null ? '—' : '$' + Number(n).toLocaleString('e
 const nombreForma = { area: 'por área (m²)', perimetro: 'por perímetro (m)', unidades: 'por unidades', peso_por_metro: 'peso por metro lineal', volumen_seccion: 'volumen de sección × densidad', fijo: 'monto fijo por paño' }
 const etiquetaParam = {
   veces: 'Veces', recargo_pct: 'Recargo %', descuento_lado_mm: 'Descuento por lado (mm)', merma_pct: 'Pérdida %', cantidad: 'Cantidad por paño',
-  cantidad_por_metro: 'Cantidad por metro', ancho_mm: 'Ancho (mm)', fondo_mm: 'Fondo (mm)', densidad_g_cm3: 'Densidad (g/cm³)', monto: 'Monto $ por paño',
+  cantidad_por_metro: 'Cantidad por metro', ancho_mm: 'Ancho (mm)', fondo_mm: 'Fondo (mm)', ancho_separador_mm: 'Ancho del separador (mm)', holgura_butilo_mm: 'Holgura butilo (mm)', densidad_g_cm3: 'Densidad (g/cm³)', monto: 'Monto $ por paño',
 }
 
 const ancho = ref(1000)
@@ -132,6 +133,14 @@ const calculando = ref(false)
 const medidas = (a, h) => { ancho.value = a; alto.value = h }
 
 // Parámetros numéricos de cada forma (los que pueden quedar pendientes) + los de texto
+// El ancho y el fondo del hotmelt salen del separador (el servidor los calcula; aquí solo se muestran).
+const esLigado = (c, k) => c.clave === 'hotmelt' && (k === 'ancho_mm' || k === 'fondo_mm') && componentes.value.some(x => x.clave === 'separador')
+function valorLigado(c, k) {
+  const sep = componentes.value.find(x => x.clave === 'separador')
+  if (k === 'fondo_mm') return sep?.params?.descuento_lado_mm ?? ''
+  const a = c.params.ancho_separador_mm
+  return a == null || a === '' ? '' : Number(a) + Number(c.params.holgura_butilo_mm || 0)
+}
 function clavesParams(c) {
   const numericos = Object.keys(base.value?.formas?.[c.forma] || {})
   const texto = []

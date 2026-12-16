@@ -29,7 +29,7 @@ class ConsumoTermopanelService
         'perimetro'       => ['descuento_lado_mm' => 0, 'veces' => 1, 'merma_pct' => 0],
         'unidades'        => ['cantidad' => null, 'merma_pct' => 0],
         'peso_por_metro'  => ['cantidad_por_metro' => null, 'descuento_lado_mm' => 0, 'merma_pct' => 0],
-        'volumen_seccion' => ['ancho_mm' => null, 'fondo_mm' => null, 'densidad_g_cm3' => null, 'descuento_lado_mm' => 0, 'merma_pct' => 0],
+        'volumen_seccion' => ['ancho_mm' => null, 'fondo_mm' => null, 'ancho_separador_mm' => 0, 'holgura_butilo_mm' => 0, 'densidad_g_cm3' => null, 'descuento_lado_mm' => 0, 'merma_pct' => 0],
         'fijo'            => ['monto' => null],
     ];
 

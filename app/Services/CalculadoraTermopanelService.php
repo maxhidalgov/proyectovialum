@@ -29,6 +29,8 @@ class CalculadoraTermopanelService
             throw new InvalidArgumentException('El ancho y el alto deben ser mayores que cero.');
         }
 
+        $componentes = self::ligarHotmeltAlSeparador($componentes);
+
         $filas = [];
         foreach ($componentes as $c) {
             $filas[] = self::componente($ancho, $alto, $c);
@@ -55,6 +57,55 @@ class CalculadoraTermopanelService
                 ? 'INCOMPLETO: el subtotal parcial suma solo lo que tiene precio y parámetros; NO es el costo del termopanel.'
                 : ($estado === 'provisional' ? 'PROVISIONAL: completo, pero usa parámetros sin confirmar.' : 'Costo definitivo con los parámetros y fichas confirmados.'),
         ];
+    }
+
+    /**
+     * El hotmelt llena el espacio que deja el separador: ancho = ancho del separador + holgura del butilo (0,25 mm por lado)
+     * y fondo = el descuento por lado que se le hace al separador. Se calcula aquí (no se tipea) para que no se desfasen.
+     * Sin separador en la lista, el hotmelt se calcula con los valores que traiga.
+     */
+    public static function ligarHotmeltAlSeparador(array $componentes): array
+    {
+        $iSep = $iHot = null;
+        foreach ($componentes as $i => $c) {
+            if (($c['clave'] ?? null) === 'separador') {
+                $iSep = $i;
+            } elseif (($c['clave'] ?? null) === 'hotmelt') {
+                $iHot = $i;
+            }
+        }
+        if ($iSep === null || $iHot === null) {
+            return $componentes;
+        }
+
+        $peor = function (string ...$estados): string {
+            foreach (['pendiente', 'provisional'] as $e) {
+                if (in_array($e, $estados, true)) {
+                    return $e;
+                }
+            }
+            return 'definido';
+        };
+        $num = fn($v) => ($v === null || $v === '' || !is_numeric($v)) ? null : (float) $v;
+        $estado = fn(array $c, string $k): string => $c['estados'][$k] ?? 'definido';
+
+        $sep = $componentes[$iSep];
+        $hot = $componentes[$iHot];
+
+        $fondo = $num($sep['params']['descuento_lado_mm'] ?? null);
+        $anchoSep = $num($hot['params']['ancho_separador_mm'] ?? null);
+        $holgura = $num($hot['params']['holgura_butilo_mm'] ?? 0) ?? 0.0;
+
+        $estSep = $estado($sep, 'descuento_lado_mm');
+        $estAnchoSep = $estado($hot, 'ancho_separador_mm');
+        $estHolgura = $estado($hot, 'holgura_butilo_mm');
+
+        $hot['params']['fondo_mm'] = $estSep === 'pendiente' ? null : $fondo;
+        $hot['estados']['fondo_mm'] = $fondo === null ? 'pendiente' : $estSep;
+        $hot['params']['ancho_mm'] = ($anchoSep === null || $estAnchoSep === 'pendiente') ? null : $anchoSep + $holgura;
+        $hot['estados']['ancho_mm'] = $anchoSep === null ? 'pendiente' : $peor($estAnchoSep, $estHolgura);
+        $componentes[$iHot] = $hot;
+        return $componentes;
     }
 
     private static function componente(float $a, float $h, array $c): array
@@ -165,11 +216,11 @@ class CalculadoraTermopanelService
         return [
             ['clave' => 'cristal_exterior', 'etiqueta' => 'Cristal exterior', 'forma' => 'area', 'params' => ['veces' => 1, 'recargo_pct' => 20], 'estados' => ['recargo_pct' => 'provisional'], 'tipo_fuente' => 'catalogo'],
             ['clave' => 'cristal_interior', 'etiqueta' => 'Cristal interior', 'forma' => 'area', 'params' => ['veces' => 1, 'recargo_pct' => 20], 'estados' => ['recargo_pct' => 'provisional'], 'tipo_fuente' => 'catalogo'],
-            ['clave' => 'separador', 'etiqueta' => 'Separador', 'forma' => 'perimetro', 'params' => ['base' => 'marco', 'descuento_lado_mm' => 11, 'veces' => 1, 'merma_pct' => 15], 'estados' => ['descuento_lado_mm' => 'provisional', 'merma_pct' => 'provisional'], 'tipo_fuente' => 'ficha'],
+            ['clave' => 'separador', 'etiqueta' => 'Separador', 'forma' => 'perimetro', 'params' => ['base' => 'marco', 'descuento_lado_mm' => 12.5, 'veces' => 1, 'merma_pct' => 15], 'estados' => ['merma_pct' => 'provisional'], 'tipo_fuente' => 'ficha'],
             ['clave' => 'esquineros', 'etiqueta' => 'Esquineros', 'forma' => 'unidades', 'params' => ['cantidad' => 4, 'merma_pct' => 0], 'estados' => [], 'tipo_fuente' => 'ficha'],
             ['clave' => 'sales', 'etiqueta' => 'Sales (dentro del separador)', 'forma' => 'peso_por_metro', 'params' => ['base' => 'vidrio', 'cantidad_por_metro' => 0.040, 'unidad_cantidad' => 'kg', 'descuento_lado_mm' => 0, 'merma_pct' => 0], 'estados' => ['cantidad_por_metro' => 'provisional'], 'tipo_fuente' => 'ficha'],
             ['clave' => 'butilo', 'etiqueta' => 'Butilo (ambas caras)', 'forma' => 'perimetro', 'params' => ['base' => 'vidrio', 'descuento_lado_mm' => 0, 'veces' => 2, 'merma_pct' => null], 'estados' => ['merma_pct' => 'pendiente'], 'tipo_fuente' => 'ficha'],
-            ['clave' => 'hotmelt', 'etiqueta' => 'Hotmelt', 'forma' => 'volumen_seccion', 'params' => ['base' => 'vidrio', 'ancho_mm' => 9.5, 'fondo_mm' => 7, 'densidad_g_cm3' => 0.97129, 'descuento_lado_mm' => 0, 'merma_pct' => null], 'estados' => ['ancho_mm' => 'provisional', 'fondo_mm' => 'definido', 'densidad_g_cm3' => 'provisional', 'merma_pct' => 'pendiente'], 'tipo_fuente' => 'ficha'],
+            ['clave' => 'hotmelt', 'etiqueta' => 'Hotmelt', 'forma' => 'volumen_seccion', 'params' => ['base' => 'vidrio', 'ancho_separador_mm' => 9.5, 'holgura_butilo_mm' => 0.5, 'densidad_g_cm3' => 0.97129, 'descuento_lado_mm' => 0, 'merma_pct' => null], 'estados' => ['holgura_butilo_mm' => 'provisional', 'densidad_g_cm3' => 'provisional', 'merma_pct' => 'pendiente'], 'tipo_fuente' => 'ficha'],
             ['clave' => 'mano_obra', 'etiqueta' => 'Mano de obra', 'forma' => 'fijo', 'params' => ['monto' => null], 'estados' => ['monto' => 'pendiente'], 'tipo_fuente' => 'ninguna'],
             ['clave' => 'otros', 'etiqueta' => 'Otros materiales', 'forma' => 'fijo', 'params' => ['monto' => null], 'estados' => ['monto' => 'pendiente'], 'tipo_fuente' => 'ninguna'],
         ];
