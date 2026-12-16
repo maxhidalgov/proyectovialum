@@ -46,7 +46,7 @@ class CalculadoraTermopanelTest extends NormalizacionTestCase
         $this->assertEqualsWithDelta(0.16, $c['sales']['cantidad'], 1e-9);              // 0,040 kg/m × 4 m
         $this->assertSame('kg', $c['sales']['unidad']);
         $this->assertEqualsWithDelta(8.0, $c['butilo']['cantidad'], 1e-9);              // 2 × (2a + 2b), sin pérdida
-        $this->assertEqualsWithDelta(406.0, $c['hotmelt']['cantidad'], 0.01);           // ≈ 101,5 g/m × 4 m, sin pérdida
+        $this->assertEqualsWithDelta(258.363, $c['hotmelt']['cantidad'], 0.01);         // 9,5 × 7 mm: ≈ 64,6 g/m × 4 m, sin pérdida
         $this->assertSame('g', $c['hotmelt']['unidad']);
     }
 
@@ -57,7 +57,7 @@ class CalculadoraTermopanelTest extends NormalizacionTestCase
         $this->assertEqualsWithDelta(2.1988, $c['separador']['cantidad'], 1e-4);        // marco 478×478 → 1,912 m × 1,15
         $this->assertEqualsWithDelta(0.08, $c['sales']['cantidad'], 1e-9);
         $this->assertEqualsWithDelta(4.0, $c['butilo']['cantidad'], 1e-9);
-        $this->assertEqualsWithDelta(203.0, $c['hotmelt']['cantidad'], 0.01);
+        $this->assertEqualsWithDelta(129.182, $c['hotmelt']['cantidad'], 0.01);
     }
 
     public function test_hotmelt_por_ancho_fondo_y_densidad(): void
@@ -144,12 +144,12 @@ class CalculadoraTermopanelTest extends NormalizacionTestCase
         $this->assertEqualsWithDelta(4 * 18, $c['esquineros']['costo'], 1e-6);
         $this->assertEqualsWithDelta(0.16 * 1934.92, $c['sales']['costo'], 0.01);
         $this->assertEqualsWithDelta(8 * 65.8, $c['butilo']['costo'], 0.01);              // sin pérdida: parcial
-        $this->assertEqualsWithDelta(0.406 * 6008, $c['hotmelt']['costo'], 0.1);          // g → kg
+        $this->assertEqualsWithDelta(0.258363 * 6008, $c['hotmelt']['costo'], 0.1);          // g → kg
 
         $this->assertSame('incompleto', $res['estado_total']);
         $this->assertNull($res['total']);                                                   // jamás un costo incompleto como total
         $this->assertStringContainsString('NO es el costo', $res['nota']);
-        $this->assertGreaterThan(19000, $res['subtotal_parcial']);
+        $this->assertGreaterThan(18000, $res['subtotal_parcial']);
         $faltan = array_column($res['faltantes'], 'clave');
         $this->assertEqualsCanonicalizing(['butilo', 'hotmelt', 'mano_obra', 'otros'], $faltan);   // pérdidas y mano de obra pendientes
         $this->assertSame('incompleto', $c['butilo']['estado']);
@@ -167,7 +167,7 @@ class CalculadoraTermopanelTest extends NormalizacionTestCase
             'otros'     => ['params' => ['monto' => 0], 'estados' => ['monto' => 'definido']],
         ];
         $res = $this->calcular($this->payload(1000, 1000, $esc, $completar));
-        $this->assertSame('provisional', $res['estado_total']);          // sigue habiendo parámetros provisionales (20 %, 11 mm, 40 g/m…)
+        $this->assertSame('provisional', $res['estado_total']);          // sigue habiendo parámetros provisionales (20 %, 40 g/m…)
         $this->assertNotNull($res['total']);
         $this->assertEqualsWithDelta($res['subtotal_parcial'], $res['total'], 0.01);
         $this->assertStringContainsString('PROVISIONAL', $res['nota']);
@@ -184,8 +184,8 @@ class CalculadoraTermopanelTest extends NormalizacionTestCase
         $res2 = $this->calcular($this->payload(1000, 1000, $esc, $todo));
         $this->assertSame('definitivo', $res2['estado_total']);
         $this->assertEqualsWithDelta($res['total'], $res2['total'], 0.01);
-        // Butilo y hotmelt con 5 % de pérdida y mano de obra $1.500 suman más que el parcial sin ellos (~$19.500)
-        $this->assertGreaterThan(21000, $res2['total']);
+        // Butilo y hotmelt con 5 % de pérdida y mano de obra $1.500 suman más que el parcial sin ellos (~$18.600)
+        $this->assertGreaterThan(20000, $res2['total']);
     }
 
     public function test_una_ficha_sin_confirmar_no_se_usa(): void
