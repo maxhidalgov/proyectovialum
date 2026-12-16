@@ -85,8 +85,15 @@ class ProductoFormatoController extends Controller
         $vinculos = ProductoFormato::whereIn('compra_item_id', $lineas->pluck('id'))->get(['id', 'compra_item_id', 'estado'])->groupBy('compra_item_id');
 
         $data = $lineas->map(function ($l) use ($vinculos) {
-            $neto = (float) $l->precio_unitario * (1 - (float) $l->descuento / 100);
-            $esperado = (float) $l->cantidad * $neto;
+            $cant = (float) $l->cantidad;
+            $total = (float) $l->total_linea;
+            $factorDesc = 1 - (float) $l->descuento / 100;
+            $neto = (float) $l->precio_unitario * $factorDesc;
+            $esperado = $cant * $neto;
+            // El precio unitario de la factura viene como entero (redondeado/truncado); el valor exacto por unidad
+            // sale de total_linea ÷ cantidad. precio_lista_exacto = ese neto antes del descuento de línea.
+            $netoExacto = ($cant > 0 && $total > 0) ? $total / $cant : null;
+            $listaExacto = ($netoExacto !== null && $factorDesc > 0) ? round($netoExacto / $factorDesc, 4) : null;
             return [
                 'compra_item_id'     => $l->id,
                 'folio'              => $l->c_folio,
@@ -98,10 +105,13 @@ class ProductoFormatoController extends Controller
                 'unidad_texto'       => $l->unidad,
                 'precio_lista'       => (float) $l->precio_unitario,   // precio unitario de la factura, antes del descuento de línea
                 'descuento_pct'      => (float) $l->descuento,
-                'precio_neto'        => $neto,                          // sin redondear; ya con el descuento aplicado UNA vez
-                'total_linea'        => (float) $l->total_linea,
-                // Verificación: ¿el total de la línea ya incluye el descuento? (cantidad × neto ≈ total_linea)
-                'total_incluye_descuento' => abs($esperado - (float) $l->total_linea) <= max(1.0, 0.001 * (float) $l->total_linea),
+                'precio_neto'        => $neto,                          // P.U. entero de la factura × (1 − desc.): aproximado
+                'precio_neto_exacto' => $netoExacto,                    // total_linea ÷ cantidad: el neto real por unidad (ya con el descuento)
+                'precio_lista_exacto' => $listaExacto,                  // neto exacto antes del descuento de línea (para prellenar la ficha)
+                'total_linea'        => $total,
+                // Verificación: ¿el total de la línea ya incluye el descuento? Tolera la diferencia de truncar el P.U. a entero
+                // (hasta 1 peso por unidad). Si no coincide, probablemente el descuento no está en el total: revisar la factura.
+                'total_incluye_descuento' => abs($esperado - $total) <= $cant * $factorDesc + 1,
                 'fichas'             => ($vinculos[$l->id] ?? collect())->map(fn($f) => ['id' => $f->id, 'estado' => $f->estado])->values(),
             ];
         })->values();

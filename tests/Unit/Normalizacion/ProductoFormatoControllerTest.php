@@ -231,6 +231,46 @@ class ProductoFormatoControllerTest extends NormalizacionTestCase
         $this->assertCount(0, $sin);
     }
 
+    public function test_el_precio_exacto_sale_del_total_de_la_linea_porque_el_precio_unitario_de_la_factura_es_entero(): void
+    {
+        // Casos reales de producción (Soluex, separadores Sellotec 111 en metros)
+        $this->linea('COMERCIAL SOLUEX SpA', 583813, '2026-04-24', ['codigo' => '11110STC040', 'nombre' => 'Sellotec 111 SBS Sep 9,5 x 6,5 Bronce Claro STA 1680 m', 'cantidad' => 1680, 'unidad' => 'MT', 'precio_unitario' => 196, 'descuento' => 0, 'total_linea' => 330624]);
+        $this->linea('COMERCIAL SOLUEX SpA', 618305, '2026-10-26', ['codigo' => '11110STC043', 'nombre' => 'Sellotec 111 SBS Sep 9,5 x 6,5 Bronce STA 1680 m', 'cantidad' => 1680, 'unidad' => 'MT', 'precio_unitario' => 282, 'descuento' => 25, 'total_linea' => 355320]);
+
+        $filas = collect($this->ctrl()->compras(Request::create('/x', 'GET', ['q' => 'sep 9,5']))->getData(true)['data'])->keyBy('folio');
+
+        // Sin descuento: P.U. entero 196 (truncado) pero el total dice $196,80 por metro
+        $a = $filas[583813];
+        $this->assertEqualsWithDelta(196.8, $a['precio_neto_exacto'], 1e-9);
+        $this->assertEqualsWithDelta(196.8, $a['precio_lista_exacto'], 1e-9);
+        $this->assertEqualsWithDelta(196.0, $a['precio_neto'], 1e-9);           // el aproximado queda disponible
+        $this->assertTrue($a['total_incluye_descuento']);                       // la diferencia es solo el truncado del P.U.
+
+        // Con 25 %: $282 × 0,75 = $211,50 exacto; el precio "de lista" exacto vuelve a $282
+        $b = $filas[618305];
+        $this->assertEqualsWithDelta(211.5, $b['precio_neto_exacto'], 1e-9);
+        $this->assertEqualsWithDelta(282.0, $b['precio_lista_exacto'], 1e-9);
+        $this->assertTrue($b['total_incluye_descuento']);
+
+        // Prellenar la ficha con el precio exacto (y el descuento) da el neto exacto UNA sola vez
+        $fila = $this->ctrl()->store($this->req([
+            'producto_nuevo' => ['nombre' => 'Separador 9,5 bronce'], 'proveedor_nuevo' => ['nombre' => 'COMERCIAL SOLUEX SpA'],
+            'formato' => 'rollo', 'modo_precio' => 'ya_por_unidad', 'contenido' => 1680, 'unidad_contenido' => 'm', 'unidad_consumo' => 'm',
+            'precio_ingresado' => $b['precio_lista_exacto'], 'descuento_pct' => $b['descuento_pct'], 'origen' => 'compra', 'compra_item_id' => $b['compra_item_id'],
+        ]))->getData(true)['data'];
+        $this->assertEqualsWithDelta(211.5, $fila['costo_unitario'], 1e-6);
+        $this->assertContains('descuento', array_column($fila['alertas'], 'tipo'));   // el aviso del descuento se mantiene
+    }
+
+    public function test_si_el_total_de_la_linea_no_trae_el_descuento_se_avisa(): void
+    {
+        // P.U. $283 con 25 % declarado, pero el total es 1680 × 283 (sin descuento)
+        $this->linea('COMERCIAL SOLUEX SpA', 999, '2026-10-25', ['codigo' => 'X1', 'nombre' => 'Sellotec 111 SBS Sep 9,5 x 6,5 prueba', 'cantidad' => 1680, 'unidad' => 'MT', 'precio_unitario' => 283, 'descuento' => 25, 'total_linea' => 475440]);
+        $f = $this->ctrl()->compras(Request::create('/x', 'GET', ['q' => 'prueba']))->getData(true)['data'][0];
+        $this->assertFalse($f['total_incluye_descuento']);
+        $this->assertEqualsWithDelta(283.0, $f['precio_neto_exacto'], 1e-9);   // el exacto sigue siendo total ÷ cantidad
+    }
+
     public function test_la_migracion_no_carga_precios_ni_confirma_nada_y_los_productos_existentes_quedan_disponibles(): void
     {
         // El esquema ya corrió la migración en setUp(): tablas vacías, ningún producto/proveedor/pcp creado.

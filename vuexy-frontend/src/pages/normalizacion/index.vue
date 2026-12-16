@@ -91,14 +91,15 @@
           <template #item.precio_lista="{ item }">{{ clp(item.precio_lista, 2) }}</template>
           <template #item.descuento_pct="{ item }">{{ item.descuento_pct > 0 ? num(item.descuento_pct) + ' %' : '—' }}</template>
           <template #item.precio_neto="{ item }">
-            <strong>{{ clp(item.precio_neto, 2) }}</strong>
-            <VTooltip location="top" max-width="360">
+            <strong>{{ clp(item.precio_neto_exacto ?? item.precio_neto, 2) }}</strong>
+            <VTooltip location="top" max-width="380">
               <template #activator="{ props }">
                 <VIcon v-bind="props" size="16" class="ms-1" :color="item.total_incluye_descuento ? 'success' : 'warning'">{{ item.total_incluye_descuento ? 'mdi-check-circle-outline' : 'mdi-alert-circle-outline' }}</VIcon>
               </template>
-              {{ item.total_incluye_descuento
-                ? 'Cantidad × precio neto coincide con el total de la línea: el descuento ya está aplicado (no se aplica otra vez).'
-                : 'Cantidad × precio neto NO coincide con el total de la línea. Revisa el detalle de la factura antes de usar este precio.' }}
+              <div>Neto exacto = total de la línea ÷ cantidad ({{ clp(item.total_linea, 0) }} ÷ {{ num(item.cantidad) }}). El precio unitario de la factura viene redondeado ({{ clp(item.precio_lista, 0) }}).</div>
+              <div class="mt-1">{{ item.total_incluye_descuento
+                ? 'Coincide con el total de la línea: el descuento ya está aplicado (no se aplica otra vez).'
+                : 'NO coincide con el total de la línea: quizá el descuento no está incluido en el total. Revisa el detalle de la factura antes de usar este precio.' }}</div>
             </VTooltip>
           </template>
           <template #item.total_linea="{ item }">{{ clp(item.total_linea, 0) }}</template>
@@ -123,7 +124,8 @@
         <VCardText>
           <VAlert v-if="linea" type="info" variant="tonal" density="compact" class="mb-4">
             <div><strong>Línea de compra:</strong> {{ linea.nombre }} <span class="text-medium-emphasis">({{ linea.codigo }})</span></div>
-            <div>{{ linea.proveedor_emisor }} · folio {{ linea.folio }} · {{ linea.fecha }} · {{ num(linea.cantidad) }} {{ linea.unidad_texto || '' }} a {{ clp(linea.precio_lista, 2) }} c/u, descuento {{ num(linea.descuento_pct) }} %, total {{ clp(linea.total_linea, 0) }}</div>
+            <div>{{ linea.proveedor_emisor }} · folio {{ linea.folio }} · {{ linea.fecha }} · {{ num(linea.cantidad) }} {{ linea.unidad_texto || '' }} a {{ clp(linea.precio_lista, 2) }} c/u (precio de la factura, redondeado), descuento {{ num(linea.descuento_pct) }} %, total {{ clp(linea.total_linea, 0) }}</div>
+            <div v-if="linea.precio_neto_exacto != null" class="text-caption mt-1">Precio exacto: {{ clp(linea.total_linea, 0) }} ÷ {{ num(linea.cantidad) }} = <strong>{{ clp(linea.precio_neto_exacto, 4) }}</strong> neto por unidad; el campo Precio se rellena con su valor antes del descuento ({{ clp(linea.precio_lista_exacto, 4) }}) para que el descuento no se aplique dos veces.</div>
             <div v-if="pistasNombre.length" class="text-caption mt-1">Pista (solo el nombre, verifícalo tú): menciona {{ pistasNombre.join(', ') }}. No se usa para calcular nada.</div>
           </VAlert>
 
@@ -332,7 +334,7 @@ function abrirNueva(l) {
     Object.assign(f.value, {
       productoModo: 'nuevo', producto_nuevo_nombre: l.nombre,
       proveedorModo: prov ? 'existente' : 'nuevo', proveedor_id: prov?.id ?? null, proveedor_nuevo_nombre: prov ? '' : l.proveedor_emisor,
-      codigo_proveedor: l.codigo || '', precio_ingresado: l.precio_lista, descuento_pct: l.descuento_pct, origen: 'compra',
+      codigo_proveedor: l.codigo || '', precio_ingresado: l.precio_lista_exacto ?? l.precio_lista, descuento_pct: l.descuento_pct, origen: 'compra',
     })
     // El modo de precio y el contenido NO se adivinan: los eliges tú.
   }
