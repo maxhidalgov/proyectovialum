@@ -206,6 +206,10 @@ Route::middleware('auth:api')->group(function () {
         Route::delete('/normalizacion/formatos/{id}', [\App\Http\Controllers\ProductoFormatoController::class, 'destroy']);
         Route::get('/normalizacion/compras', [\App\Http\Controllers\ProductoFormatoController::class, 'compras']);
         Route::get('/normalizacion/productos', [\App\Http\Controllers\ProductoFormatoController::class, 'productos']);
+
+        // Calculadora de termopanel fabricado (etapa 2): solo lectura, no se conecta a cotizaciones ni a ventanas.
+        Route::get('/normalizacion/calculadora/opciones', [\App\Http\Controllers\CalculadoraTermopanelController::class, 'opciones']);
+        Route::post('/normalizacion/calculadora', [\App\Http\Controllers\CalculadoraTermopanelController::class, 'calcular']);
     });
 
     Route::get('/proveedores', [ProveedorController::class, 'index']);
