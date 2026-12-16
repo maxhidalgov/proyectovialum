@@ -125,6 +125,59 @@ class FacturacionDuplicarPrecioTest extends PreciosVentanaTestCase
         fwrite(STDERR, "\n[info] peor diferencia pago vs neto+IVA (parciales): $peor peso(s)\n");
     }
 
+    /** Fila de vidrio como la guarda el cotizador: m2 = área de UNA pieza; total = lo que suma la cotización. */
+    private function vidrio(float $cantidad, float $m2Pieza, float $precioUnitario, float $total, string $nombre = 'Cristal Claro 4mm'): CotizacionDetalle
+    {
+        return new CotizacionDetalle([
+            'tipo_item' => 'producto', 'descripcion' => $nombre, 'cantidad' => $cantidad, 'precio_unitario' => $precioUnitario,
+            'total' => $total, 'esVidrio' => true, 'm2' => $m2Pieza, 'ancho_mm' => 800, 'alto_mm' => 600,
+        ]);
+    }
+
+    public function test_vidrio_con_cantidad_mayor_a_1_factura_el_total_de_su_fila_y_no_distorsiona_las_otras_lineas(): void
+    {
+        // Ventana de $200.000 + 2 cristales de 0,48 m² a $30.000 c/u (total de la fila $60.000). Cotización neta $260.000.
+        $cot = $this->cot(260000, [$this->ventana(1, 200000)], [$this->vidrio(2, 0.48, 30000, 60000)]);
+        $p = $this->payload($cot);
+
+        $this->assertCount(2, $p['details']);
+        // La ventana sale con su precio, sin escalarse porque el vidrio "faltaba" en la suma
+        $this->assertEqualsWithDelta(200000, $p['details'][0]['netUnitValue'] * $p['details'][0]['quantity'], 0.01);
+        // El vidrio: 2 × 0,48 = 0,96 m² a $62.500/m² = $60.000 (el total de su fila)
+        $this->assertEqualsWithDelta(0.96, $p['details'][1]['quantity'], 1e-9);
+        $this->assertEqualsWithDelta(62500, $p['details'][1]['netUnitValue'], 0.01);
+        $this->assertEqualsWithDelta(60000, $p['details'][1]['netUnitValue'] * $p['details'][1]['quantity'], 0.01);
+        $this->assertEqualsWithDelta(260000, $this->totalLineas($p), 0.01);
+    }
+
+    public function test_vidrio_cantidad_1_sigue_igual_y_dos_filas_del_mismo_vidrio_se_suman_ponderadas(): void
+    {
+        $cot = $this->cot(13025.21 + 25210, [], [
+            $this->vidrio(1, 0.75, 13025.21, 13025.21),
+            $this->vidrio(1, 0.36, 25210, 25210),
+        ]);
+        $p = $this->payload($cot);
+        $this->assertCount(1, $p['details']);
+        $this->assertEqualsWithDelta(1.11, $p['details'][0]['quantity'], 1e-9);
+        $this->assertEqualsWithDelta(13025.21 + 25210, $this->totalLineas($p), 0.01);   // la línea vale la suma de las dos filas
+    }
+
+    public function test_vidrio_tal_como_lo_deja_hoy_el_cotizador_con_cantidad_2_factura_lo_que_dice_la_cotizacion(): void
+    {
+        // El modal de productos ya incluye la cantidad en el precio (P. Venta Total = 2 × unitario) y el cotizador la multiplica
+        // otra vez: fila precio_unitario 60.000 (2 piezas), cantidad 2, total 120.000. La factura debe coincidir con la cotización.
+        $cot = $this->cot(120000, [], [$this->vidrio(2, 0.48, 60000, 120000)]);
+        $p = $this->payload($cot);
+        $this->assertEqualsWithDelta(120000, $this->totalLineas($p), 0.01);
+        $this->assertEqualsWithDelta(0.96, $p['details'][0]['quantity'], 1e-9);
+    }
+
+    public function test_vidrio_con_total_cero_usa_precio_unitario_por_cantidad(): void
+    {
+        $cot = $this->cot(60000, [], [$this->vidrio(2, 0.48, 30000, 0)]);
+        $this->assertEqualsWithDelta(60000, $this->totalLineas($this->payload($cot)), 0.01);
+    }
+
     public function test_lineas_winperfil_con_igual_descripcion_y_distinto_precio_no_se_fusionan(): void
     {
         $d1 = new CotizacionDetalle(['descripcion' => 'Ventana corredera', 'cantidad' => 1, 'precio_unitario' => 100000, 'total' => 100000, 'tipo_item' => 'winperfil']);

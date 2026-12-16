@@ -423,16 +423,20 @@ class BsaleController extends Controller
                         'descripcion'   => $nombreProducto,
                         'es_vidrio'     => true,
                         'm2_total'      => 0,
-                        'precio_por_m2' => 0,
-                        'muestras'      => 0,
+                        'total_neto'    => 0,
                     ];
                 }
-                $grupos[$clave]['m2_total']      += (float)$detalle->m2;
-                // precio_unitario es por el trozo, precio_por_m2 = precio_unitario / m2
-                $grupos[$clave]['precio_por_m2'] += ($detalle->m2 > 0)
-                    ? ((float)$detalle->precio_unitario / (float)$detalle->m2)
-                    : 0;
-                $grupos[$clave]['muestras']++;
+                // `m2` es el área de UNA pieza: con cantidad N se facturan N × m2. Antes se sumaba solo `m2` y el valor de la
+                // línea era la suma de precio_unitario (sin la cantidad), así que la línea quedaba por debajo de la cotización
+                // y el reescalado de más abajo deformaba TODAS las otras líneas del documento (el total solo cuadraba por eso).
+                $cantidadVidrio = max((float)($detalle->cantidad ?? 1), 1);
+                $grupos[$clave]['m2_total'] += (float)$detalle->m2 * $cantidadVidrio;
+                // El importe de la línea es el `total` de la fila: es lo que suma la cotización y lo que muestra el PDF.
+                // Si faltara (0), se usa precio_unitario × cantidad.
+                $totalFila = (float)($detalle->total ?? 0);
+                $grupos[$clave]['total_neto'] += $totalFila > 0
+                    ? $totalFila
+                    : (float)$detalle->precio_unitario * $cantidadVidrio;
             } else {
                 // La clave incluye el precio unitario: antes dos líneas con la misma descripción y distinto precio
                 // se fusionaban usando el precio de la primera × la cantidad de ambas (p. ej. dos "Ventana corredera"
@@ -452,17 +456,16 @@ class BsaleController extends Controller
 
         foreach ($grupos as $grupo) {
             if ($grupo['es_vidrio']) {
-                // Precio por m2 promedio (en caso de distintos precios)
-                $precioPorM2 = $grupo['muestras'] > 0
-                    ? $grupo['precio_por_m2'] / $grupo['muestras']
-                    : 0;
-                $netoUnitario = (float)$precioPorM2; // precio ya es neto
+                // Precio por m² ponderado = importe de las filas ÷ m² totales (la línea vale exactamente la suma de sus filas)
                 $cantidad     = round($grupo['m2_total'], 4);
+                $netoUnitario = $cantidad > 0 ? $grupo['total_neto'] / $cantidad : 0;
                 $descripcion  = $grupo['descripcion'] . ' (m²)';
+                $totalNeto   += $grupo['total_neto'];   // el importe exacto, sin el redondeo de unitario × m²
             } else {
                 $netoUnitario = (float)$grupo['precio_unitario']; // precio ya es neto
                 $cantidad     = $grupo['cantidad'];
                 $descripcion  = $grupo['descripcion'];
+                $totalNeto   += $netoUnitario * $cantidad;
             }
 
             $detalles[] = [
@@ -472,8 +475,6 @@ class BsaleController extends Controller
                 'comment'      => $descripcion,
                 'discount'     => $descuentoLinea,
             ];
-
-            $totalNeto += $netoUnitario * $cantidad;
         }
 
         // ── Cuadrar con el total de la cotización ──────────────────────────────
