@@ -99,6 +99,8 @@ Route::post('/bot/visita', [\App\Http\Controllers\BotAprobacionController::class
 Route::get('/bot/visitas-agenda', [\App\Http\Controllers\BotAprobacionController::class, 'visitasAgenda']);
 //    GET /api/bot/facturas?token=XXXX&q=haustek&n=5  → últimas N facturas de un proveedor/cliente
 Route::get('/bot/facturas', [\App\Http\Controllers\BotController::class, 'facturas']);
+//    GET /api/bot/producto-compras?token=XXXX&proveedor=haustek&producto=manilla milano&n=5&modo=suma|ultima  → unidades de un producto en las últimas N facturas / cuándo fue la última compra
+Route::get('/bot/producto-compras', [\App\Http\Controllers\BotController::class, 'productoCompras']);
 //    GET  /api/bot/clientes?token=XXXX&q=juan  → buscar clientes (con % de descuento)
 //    POST /api/bot/cotizacion?token=XXXX[&confirmar=1]  → vista previa / crear cotización rápida
 Route::get('/bot/clientes', [\App\Http\Controllers\BotController::class, 'clientes']);

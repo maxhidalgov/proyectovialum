@@ -9,6 +9,13 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-21 — Bot WhatsApp: unidades de un producto en las últimas facturas y última compra
+- **Qué se hizo:** nuevo `GET /api/bot/producto-compras` (modo `suma`: suma las unidades de un producto en las últimas N facturas de compra de un proveedor, marca las facturas que no lo traen; modo `ultima`: últimas 3 compras de ese producto). "winhouse" equivale a Haustek; plural/singular tolerado. Bot Node (fuera del repo): `extraerProductoCompras` en consultas.js, `productoCompras` en vialum.js, ayuda en comandos.js.
+- **Archivos principales:** `BotController::productoCompras`, `routes/api.php`.
+- **Pendiente / ojo con:** probado en local con datos de Haustek, no por WhatsApp; hay que reiniciar el bot. Depende de que las facturas ya estén cargadas en la app (XML del SII).
+
+---
+
 ## 2026-12-10 — Buscador de clientes por palabras
 - **Qué se hizo:** "francisco lo" o "Maximiliano Hidalgo" no encontraban al cliente porque se buscaba el texto completo en un solo campo. Ahora cada palabra debe aparecer en algún campo, en cualquier orden (Cliente::buscarTexto).
 - **Archivos principales:** app/Models/Cliente.php, ClienteController, Api/AgenteController, AgenteLeadsService.

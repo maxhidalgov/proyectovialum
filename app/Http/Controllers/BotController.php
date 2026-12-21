@@ -538,6 +538,126 @@ class BotController extends Controller
         ]);
     }
 
+    /** Nombre comercial → palabra que aparece en la razón social de la factura. */
+    private const ALIAS_PROVEEDOR = ['winhouse' => 'haustek'];
+
+    /**
+     * GET /api/bot/producto-compras?token=XXXX&proveedor=haustek&producto=manilla milano[&n=5][&modo=suma|ultima]
+     *  - modo=suma (por defecto): toma las últimas N facturas de compra del proveedor y suma las UNIDADES de las
+     *    líneas cuyo nombre contiene todas las palabras del producto (para chequear lo que llegó contra lo facturado).
+     *    Lista cada factura (también las que no traen el producto) y el total por producto/unidad.
+     *  - modo=ultima: cuándo fue la última vez que se compró ese producto (últimas 3 compras que lo traen).
+     * El proveedor se busca por razón social o RUT; "winhouse" equivale a Haustek.
+     */
+    public function productoCompras(Request $r)
+    {
+        $this->verificarToken($r);
+
+        $norm = function (string $s): string {
+            $s = mb_strtolower($s);
+            $s = strtr($s, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n']);
+            return trim(preg_replace('/[^a-z0-9]+/', ' ', $s));
+        };
+        $palabras = fn (string $s) => array_values(array_filter(explode(' ', $norm($s))));
+
+        $provP = array_map(fn ($p) => self::ALIAS_PROVEEDOR[$p] ?? $p, $palabras((string) $r->query('proveedor', '')));
+        // Singular/plural: "manillas" encuentra "MANILLA ..." (se quita la s final de palabras largas)
+        $prodP = array_map(fn ($p) => strlen($p) > 4 && str_ends_with($p, 's') ? substr($p, 0, -1) : $p, $palabras((string) $r->query('producto', '')));
+        $modo  = $r->query('modo') === 'ultima' ? 'ultima' : 'suma';
+        $n     = max(1, min(15, (int) $r->query('n', 5)));
+
+        if (!$provP || !$prodP) {
+            return response()->json(['ok' => false, 'error' => 'Indica el proveedor y el producto. Ej: manillas milano de haustek'], 422);
+        }
+
+        $q = DB::table('compras')
+            ->whereIn('compras.tipo_dte', [33, 34])
+            ->where(function ($o) use ($provP) {
+                foreach ($provP as $p) {
+                    $o->where(fn ($w) => $w->where('compras.nombre_emisor', 'like', "%$p%")
+                                           ->orWhere('compras.rut_emisor', 'like', "%$p%"));
+                }
+            });
+
+        $lineasDe = function (array $ids) use ($prodP) {
+            return DB::table('compra_items')->whereIn('compra_id', $ids)
+                ->where(function ($o) use ($prodP) {
+                    foreach ($prodP as $p) {
+                        $o->where('nombre', 'like', "%$p%");
+                    }
+                })
+                ->orderBy('id')->get(['compra_id', 'nombre', 'unidad', 'cantidad', 'precio_unitario', 'descuento']);
+        };
+        $cant = fn ($x) => rtrim(rtrim(number_format((float) $x, 3, ',', ''), '0'), ',');
+        $fecha = fn ($f) => $f ? \Carbon\Carbon::parse($f)->format('d/m/Y') : 's/f';
+        $prodTxt = trim((string) $r->query('producto', ''));
+
+        if ($modo === 'ultima') {
+            $ids = (clone $q)->whereExists(function ($e) use ($prodP) {
+                    $e->select(DB::raw(1))->from('compra_items')->whereColumn('compra_items.compra_id', 'compras.id');
+                    foreach ($prodP as $p) {
+                        $e->where('compra_items.nombre', 'like', "%$p%");
+                    }
+                })
+                ->orderByDesc('compras.fecha_emision')->orderByDesc('compras.id')->limit(3)
+                ->get(['compras.id', 'compras.folio', 'compras.nombre_emisor', 'compras.fecha_emision']);
+
+            if ($ids->isEmpty()) {
+                return response()->json(['ok' => true, 'texto' => "🔎 No encontré compras de «{$prodTxt}» a ese proveedor.", 'compras' => []]);
+            }
+            $lineas = $lineasDe($ids->pluck('id')->all())->groupBy('compra_id');
+            $out = ["🛒 *Última compra de «{$prodTxt}»* — {$ids[0]->nombre_emisor}"];
+            $datos = [];
+            foreach ($ids as $c) {
+                $out[] = "• Factura {$c->folio} · {$fecha($c->fecha_emision)}";
+                foreach ($lineas[$c->id] ?? [] as $l) {
+                    $neto = (int) ($l->descuento > 0 ? round($l->precio_unitario * (1 - $l->descuento / 100)) : $l->precio_unitario);
+                    $out[] = "    {$cant($l->cantidad)} {$l->unidad} {$l->nombre} — {$this->clp($neto)} neto c/u";
+                    $datos[] = ['folio' => $c->folio, 'fecha' => $c->fecha_emision, 'nombre' => $l->nombre, 'cantidad' => (float) $l->cantidad, 'unidad' => $l->unidad, 'neto_unitario' => $neto];
+                }
+            }
+            return response()->json(['ok' => true, 'texto' => implode("\n", $out), 'compras' => $datos]);
+        }
+
+        // modo suma
+        $facturas = (clone $q)->orderByDesc('compras.fecha_emision')->orderByDesc('compras.id')->limit($n)
+            ->get(['compras.id', 'compras.folio', 'compras.nombre_emisor', 'compras.fecha_emision']);
+        if ($facturas->isEmpty()) {
+            return response()->json(['ok' => true, 'texto' => '🔎 No encontré facturas de compra de ese proveedor.', 'facturas' => []]);
+        }
+        $lineas = $lineasDe($facturas->pluck('id')->all())->groupBy('compra_id');
+
+        $totales = [];   // "nombre|unidad" => cantidad
+        $out = ["🧾 *«{$prodTxt}» en las últimas {$facturas->count()} facturas* — {$facturas[0]->nombre_emisor}"];
+        $datos = [];
+        foreach ($facturas as $f) {
+            $ls = $lineas[$f->id] ?? collect();
+            $out[] = "• Factura {$f->folio} · {$fecha($f->fecha_emision)}" . ($ls->isEmpty() ? ' — ⚠️ no trae este producto' : '');
+            foreach ($ls as $l) {
+                $out[] = "    {$cant($l->cantidad)} {$l->unidad} {$l->nombre}";
+                $k = trim($l->nombre) . '|' . trim((string) $l->unidad);
+                $totales[$k] = ($totales[$k] ?? 0) + (float) $l->cantidad;
+            }
+            $datos[] = ['folio' => $f->folio, 'fecha' => $f->fecha_emision, 'cantidad' => (float) $ls->sum('cantidad')];
+        }
+        $out[] = '';
+        if (!$totales) {
+            $out[] = "🔎 Ninguna de esas facturas trae «{$prodTxt}».";
+        } else {
+            $out[] = '*Total a recibir:*';
+            foreach ($totales as $k => $t) {
+                [$nombre, $un] = explode('|', $k);
+                $out[] = "• *{$cant($t)}* {$un} — {$nombre}";
+            }
+            $unidades = array_unique(array_map(fn ($k) => explode('|', $k)[1], array_keys($totales)));
+            if (count($unidades) > 1) {
+                $out[] = '_Ojo: hay unidades distintas (ej. caja y unidad); no las mezclo._';
+            }
+        }
+
+        return response()->json(['ok' => true, 'texto' => implode("\n", $out), 'facturas' => $datos, 'totales' => $totales]);
+    }
+
     private const TIPOS_COMPRA = [33 => 'Factura', 34 => 'Factura exenta', 56 => 'Nota de débito', 61 => 'Nota de crédito'];
 
     private function buscarCompras(int $folio): array
