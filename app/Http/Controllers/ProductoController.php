@@ -115,8 +115,11 @@ class ProductoController extends Controller
             'producto_color_proveedor.*.proveedor_id' => 'required|exists:proveedors,id',
             'producto_color_proveedor.*.color_id' => 'required|exists:colores,id',
             'producto_color_proveedor.*.costo' => 'required|numeric|min:0',
-            'producto_color_proveedor.*.codigo_proveedor' => 'nullable|string'
+            'producto_color_proveedor.*.codigo_proveedor' => 'nullable|string',
+            'producto_color_proveedor.*.receta_termopanel_id' => 'nullable|integer',
+            'producto_color_proveedor.*.receta_termopanel_numero' => 'nullable|integer|min:1',
         ]);
+        $this->validarRecetasDeCombos($validatedData['producto_color_proveedor'] ?? []);
 
         try {
             $producto = Producto::create([
@@ -137,7 +140,7 @@ class ProductoController extends Controller
                         'costo' => $combo['costo'],
                         'codigo_proveedor' => $combo['codigo_proveedor'] ?? null,
                         'stock' => 0,
-                    ]);
+                    ] + $this->recetaDelCombo($combo));
                 }
             }
 
@@ -183,8 +186,11 @@ class ProductoController extends Controller
             'producto_color_proveedor.*.proveedor_id' => 'required|exists:proveedors,id',
             'producto_color_proveedor.*.color_id' => 'required|exists:colores,id',
             'producto_color_proveedor.*.costo' => 'required|numeric|min:0',
-            'producto_color_proveedor.*.codigo_proveedor' => 'nullable|string'
+            'producto_color_proveedor.*.codigo_proveedor' => 'nullable|string',
+            'producto_color_proveedor.*.receta_termopanel_id' => 'nullable|integer',
+            'producto_color_proveedor.*.receta_termopanel_numero' => 'nullable|integer|min:1',
         ]);
+        $this->validarRecetasDeCombos($validatedData['producto_color_proveedor'] ?? []);
 
         try {
             $producto->update([
@@ -213,7 +219,7 @@ class ProductoController extends Controller
                         $existente->update([
                             'costo' => $combo['costo'],
                             'codigo_proveedor' => $combo['codigo_proveedor'] ?? null,
-                        ]);
+                        ] + $this->recetaDelCombo($combo));
                         $idsAMantener[] = $existente->id;
                     } else {
                         // CREAR nuevo si no existe
@@ -224,7 +230,7 @@ class ProductoController extends Controller
                             'costo' => $combo['costo'],
                             'codigo_proveedor' => $combo['codigo_proveedor'] ?? null,
                             'stock' => 0,
-                        ]);
+                        ] + $this->recetaDelCombo($combo));
                         $idsAMantener[] = $nuevo->id;
                     }
                 }
@@ -244,6 +250,34 @@ class ProductoController extends Controller
                 'message' => 'Error al actualizar producto',
                 'error' => $e->getMessage()
             ], 500);
+        }
+    }
+
+    /** Receta de termopanel de una combinación: solo si la pantalla mandó la clave (un cliente viejo no la borra). */
+    private function recetaDelCombo(array $combo): array
+    {
+        if (!array_key_exists('receta_termopanel_id', $combo)) {
+            return [];
+        }
+        $id = $combo['receta_termopanel_id'] ?: null;
+        return ['receta_termopanel_id' => $id, 'receta_termopanel_numero' => $id ? ($combo['receta_termopanel_numero'] ?? null) : null];
+    }
+
+    /** La receta y la versión elegidas deben existir (las incompletas no se pueden asignar: no tienen costo). */
+    private function validarRecetasDeCombos(array $combos): void
+    {
+        foreach ($combos as $i => $combo) {
+            $id = $combo['receta_termopanel_id'] ?? null;
+            if (!$id) {
+                continue;
+            }
+            $v = \App\Models\RecetaTermopanelVersion::where('receta_id', $id)->where('numero', $combo['receta_termopanel_numero'] ?? 0)->first();
+            if (!$v) {
+                throw \Illuminate\Validation\ValidationException::withMessages(["producto_color_proveedor.$i.receta_termopanel_id" => ['La receta o la versión elegida no existe.']]);
+            }
+            if ($v->estado_total === 'incompleto') {
+                throw \Illuminate\Validation\ValidationException::withMessages(["producto_color_proveedor.$i.receta_termopanel_id" => ['Esa versión de la receta está incompleta (no tiene costo): elige otra o complétala en la calculadora.']]);
+            }
         }
     }
 

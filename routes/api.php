@@ -221,6 +221,9 @@ Route::middleware('auth:api')->group(function () {
         Route::post('/normalizacion/recetas/{id}/versiones', [\App\Http\Controllers\RecetaTermopanelController::class, 'nuevaVersion']);
         Route::get('/normalizacion/recetas/{id}/versiones/{numero}', [\App\Http\Controllers\RecetaTermopanelController::class, 'version']);
         Route::get('/normalizacion/recetas/{id}/comparar', [\App\Http\Controllers\RecetaTermopanelController::class, 'comparar']);
+        // Costo fijo del termopanel fabricado: ver el costo nuevo desde la receta y, si se confirma, guardarlo en la combinación
+        Route::get('/productos/combinaciones/{id}/costo-receta', [\App\Http\Controllers\RecetaCostoProductoController::class, 'vista']);
+        Route::post('/productos/combinaciones/{id}/costo-receta', [\App\Http\Controllers\RecetaCostoProductoController::class, 'aplicar']);
     });
 
     Route::get('/proveedores', [ProveedorController::class, 'index']);

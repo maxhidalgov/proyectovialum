@@ -17,6 +17,8 @@ class ProductoColorProveedor extends Model
         'codigo_proveedor',
         'costo',
         'stock',
+        'receta_termopanel_id',
+        'receta_termopanel_numero',
     ];
 
     public function producto()

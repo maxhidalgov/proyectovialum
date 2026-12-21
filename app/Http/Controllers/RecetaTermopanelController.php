@@ -31,6 +31,7 @@ class RecetaTermopanelController extends Controller
             return [
                 'id' => $r->id, 'nombre' => $r->nombre, 'nota' => $r->nota,
                 'ultima_version' => $v ? $this->resumenVersion($v) : null,
+                'versiones_lista' => ($ultimas->get($r->id) ?? collect())->map(fn($x) => $this->resumenVersion($x))->values(),
                 'versiones' => $ultimas->get($r->id)?->count() ?? 0,
             ];
         })->values()]);

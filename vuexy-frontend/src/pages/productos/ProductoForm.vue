@@ -120,6 +120,49 @@
                     color="primary"
                   />
                 </v-col>
+                <template v-if="esM2 && recetas.length">
+                  <v-col cols="12" sm="4">
+                    <v-select
+                      v-model="combo.receta_termopanel_id"
+                      :items="recetas"
+                      item-title="nombre"
+                      item-value="id"
+                      label="Receta de termopanel (costo)"
+                      clearable
+                      outlined
+                      color="primary"
+                      hint="Opcional. La receta calcula el costo por m² de esta combinación; se guarda con «Actualizar costo» y queda fijo hasta la próxima vez."
+                      persistent-hint
+                      @update:model-value="alElegirReceta(combo)"
+                    />
+                  </v-col>
+                  <v-col v-if="combo.receta_termopanel_id" cols="12" sm="4">
+                    <v-select
+                      v-model="combo.receta_termopanel_numero"
+                      :items="versionesDe(combo)"
+                      item-title="title"
+                      item-value="numero"
+                      :item-props="v => ({ disabled: !v.usable })"
+                      label="Versión fija"
+                      outlined
+                      color="primary"
+                      hint="Solo cambia cuando tú eliges otra versión."
+                      persistent-hint
+                    />
+                  </v-col>
+                  <v-col v-if="combo.receta_termopanel_id" cols="12" sm="4" class="d-flex align-center">
+                    <v-btn
+                      color="primary"
+                      variant="tonal"
+                      :disabled="!puedeActualizarCosto(combo)"
+                      :loading="cargandoCosto"
+                      @click="verCostoDesdeReceta(combo)"
+                    >
+                      Actualizar costo desde la receta
+                    </v-btn>
+                    <span v-if="!puedeActualizarCosto(combo)" class="text-caption ml-2">Guarda el producto primero.</span>
+                  </v-col>
+                </template>
                 <v-col cols="12" sm="1" class="h-100 d-flex align-center justify-center">
                   <v-btn icon @click="eliminarCombinacion(index)" color="error" size="small">
                     <v-icon>mdi-delete</v-icon>
@@ -225,6 +268,27 @@
     </v-row>
 
     <!-- Snackbar -->
+    <v-dialog v-model="dialogoCosto" max-width="520">
+      <v-card v-if="vistaCosto" title="Actualizar costo desde la receta">
+        <v-card-text>
+          <div class="mb-2">Receta: <strong>{{ vistaCosto.receta }}</strong> · calculada a {{ vistaCosto.ancho_mm }} × {{ vistaCosto.alto_mm }} mm ({{ vistaCosto.area_m2 }} m²)</div>
+          <div class="mb-2">Costo del vidrio a esa medida, con los precios de hoy: <strong>${{ Math.round(vistaCosto.total).toLocaleString('es-CL') }}</strong></div>
+          <div class="text-h6 mb-2">
+            ${{ vistaCosto.costo_actual.toLocaleString('es-CL') }} /m²  →  <span class="text-primary">${{ vistaCosto.costo_nuevo.toLocaleString('es-CL') }} /m²</span>
+          </div>
+          <v-alert v-if="vistaCosto.estado === 'provisional'" type="warning" variant="tonal" density="compact" class="mb-2">
+            La receta es PROVISIONAL (tiene supuestos sin confirmar): el costo puede cambiar cuando los confirmes.
+          </v-alert>
+          <div class="text-caption">Solo cambia el costo de esta combinación. Los precios de la lista de precios no se modifican.</div>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn @click="dialogoCosto = false">Cancelar</v-btn>
+          <v-btn color="primary" variant="elevated" :loading="cargandoCosto" @click="aplicarCostoDesdeReceta">Guardar costo nuevo</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
     <v-snackbar v-model="snackbar.visible" :color="snackbar.color" :timeout="3000" top right>
       {{ snackbar.text }}
     </v-snackbar>
@@ -234,7 +298,7 @@
 
   
   <script setup>
-  import { ref, reactive, onMounted } from 'vue'
+  import { ref, reactive, onMounted, computed } from 'vue'
  import api from '@/axiosInstance'
 
  
@@ -294,8 +358,65 @@
       proveedor_id: '',
       color_id: '',
       codigo_proveedor: '',
-      costo: ''
+      costo: '',
+      receta_termopanel_id: null,
+      receta_termopanel_numero: null,
     })
+  }
+
+  // Recetas de termopanel guardadas (solo para elegir una por combinación; si no hay permiso o no hay recetas, el campo no aparece)
+  const recetas = ref([])
+  const cargarRecetas = async () => {
+    try {
+      const { data } = await api.get('api/normalizacion/recetas')
+      recetas.value = data.data ?? []
+    } catch {
+      recetas.value = []
+    }
+  }
+  const esM2 = computed(() => unidades.value.find(u => u.id === productoActual.unidad_id)?.nombre === 'm2')
+  const versionesDe = (combo) => (recetas.value.find(r => r.id === combo.receta_termopanel_id)?.versiones_lista ?? []).map(v => ({
+    numero: v.numero,
+    usable: v.estado_total !== 'incompleto',
+    title: `v${v.numero} · ${v.estado_total === 'incompleto' ? 'incompleta (no usable)' : v.estado_total} · ${v.total != null ? '$' + Math.round(v.total).toLocaleString('es-CL') : 'sin total'}${v.comentario ? ' · ' + v.comentario : ''}`,
+  }))
+  // Costo fijo desde la receta: ver el costo nuevo (solo lectura) y, si se confirma, guardarlo en esa combinación
+  const dialogoCosto = ref(false)
+  const vistaCosto = ref(null)
+  const cargandoCosto = ref(false)
+  const comboCosto = ref(null)
+  const claveReceta = (c) => `${c.receta_termopanel_id ?? ''}:${c.receta_termopanel_numero ?? ''}`
+  const puedeActualizarCosto = (c) => !!c.id && !!c.receta_termopanel_id && c._receta_guardada === claveReceta(c)
+  const verCostoDesdeReceta = async (combo) => {
+    cargandoCosto.value = true
+    try {
+      const { data } = await api.get(`api/productos/combinaciones/${combo.id}/costo-receta`)
+      vistaCosto.value = data.data
+      comboCosto.value = combo
+      dialogoCosto.value = true
+    } catch (e) {
+      showSnackbar(e?.response?.data?.errors?.receta?.[0] ?? 'No se pudo calcular el costo desde la receta.', 'error')
+    } finally {
+      cargandoCosto.value = false
+    }
+  }
+  const aplicarCostoDesdeReceta = async () => {
+    cargandoCosto.value = true
+    try {
+      const { data } = await api.post(`api/productos/combinaciones/${comboCosto.value.id}/costo-receta`)
+      comboCosto.value.costo = data.data.costo_nuevo
+      dialogoCosto.value = false
+      showSnackbar(`Costo actualizado: $${data.data.costo_nuevo.toLocaleString('es-CL')} por m²`)
+      await cargarProductos()
+    } catch (e) {
+      showSnackbar(e?.response?.data?.errors?.receta?.[0] ?? 'No se pudo guardar el costo.', 'error')
+    } finally {
+      cargandoCosto.value = false
+    }
+  }
+  const alElegirReceta = (combo) => {
+    const usables = versionesDe(combo).filter(v => v.usable)
+    combo.receta_termopanel_numero = combo.receta_termopanel_id ? (usables[0]?.numero ?? null) : null
   }
 
   
@@ -380,10 +501,14 @@
 
   // Si también estás cargando combinaciones
   combinacionesProveedorColor.value = item.colores_por_proveedor.map(combo => ({
+    id: combo.id,
+    _receta_guardada: `${combo.receta_termopanel_id ?? ''}:${combo.receta_termopanel_numero ?? ''}`,
     proveedor_id: combo.proveedor_id,
     color_id: combo.color_id,
     costo: combo.costo,
-    codigo_proveedor: combo.codigo_proveedor ?? ''
+    codigo_proveedor: combo.codigo_proveedor ?? '',
+    receta_termopanel_id: combo.receta_termopanel_id ?? null,
+    receta_termopanel_numero: combo.receta_termopanel_numero ?? null,
   }))
 }
   
@@ -428,6 +553,7 @@
     cargarProductos()
     cargarUnidades()
     cargarTiposProducto()
+    cargarRecetas()
     
   })
   </script>
