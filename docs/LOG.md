@@ -9,6 +9,13 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-21 — Facturación: botón "Repartir" en facturas ya emitidas
+- **Qué se hizo:** una factura ya pegada a una cotización (ej. 1 factura por las cotizaciones 270 y 271) no aparecía en "Repartir factura entre proyectos" porque ese modal solo lista facturas sin cotización. Ahora cada factura emitida tiene un botón **Repartir** que abre el modal con esa factura y su cotización; se agregan las otras y se reparte el monto (usa el endpoint existente, que suelta el vínculo directo y guarda el reparto).
+- **Archivos principales:** `vuexy-frontend/src/pages/facturacion/index.vue` (`abrirRepartirDocEmitido`), `public/`.
+- **Pendiente / ojo con:** el estado de las cotizaciones (Facturada/Por facturar) no se recalcula al repartir; verificar tras repartir 270/271.
+
+---
+
 ## 2026-12-21 — Bot WhatsApp: unidades de un producto en las últimas facturas y última compra
 - **Qué se hizo:** nuevo `GET /api/bot/producto-compras` (modo `suma`: suma las unidades de un producto en las últimas N facturas de compra de un proveedor, marca las facturas que no lo traen; modo `ultima`: últimas 3 compras de ese producto). "winhouse" equivale a Haustek; plural/singular tolerado. Bot Node (fuera del repo): `extraerProductoCompras` en consultas.js, `productoCompras` en vialum.js, ayuda en comandos.js.
 - **Archivos principales:** `BotController::productoCompras`, `routes/api.php`.

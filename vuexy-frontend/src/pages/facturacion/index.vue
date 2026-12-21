@@ -294,6 +294,15 @@
                             </v-btn>
                             <v-btn
                               v-if="doc.estado === 'emitido'"
+                              size="x-small" variant="text" color="secondary" class="text-none"
+                              title="Esta factura cubre más de una cotización: reparte su monto entre ellas"
+                              @click.stop="abrirRepartirDocEmitido(doc, item)"
+                            >
+                              <v-icon size="12" start>mdi-call-split</v-icon>
+                              Repartir
+                            </v-btn>
+                            <v-btn
+                              v-if="doc.estado === 'emitido'"
                               size="x-small" variant="text" color="error" class="text-none"
                               @click.stop="anularDocumento(doc, item)"
                             >
@@ -1220,6 +1229,18 @@ function agregarCotReparto(cot) {
     repartirCots.value.push({ cotizacion: cot, monto: 0 })
     repartirProporcional()
   }
+}
+// Repartir una factura que YA está emitida y pegada a esta cotización (ej. 1 factura por 2 cotizaciones):
+// arranca con la factura elegida y esta cotización; se agregan las demás y se reparte el monto.
+function abrirRepartirDocEmitido(doc, item) {
+  repartirDoc.value       = { ...doc, monto: Number(doc.monto) }
+  repartirBuscarDoc.value = ''
+  repartirDesde.value     = ''
+  repartirHasta.value     = ''
+  repartirDocs.value      = []
+  repartirCots.value      = [{ cotizacion: item, monto: Number(doc.monto) }]
+  errorRepartir.value     = null
+  dialogRepartir.value    = true
 }
 function quitarCotReparto(idx) {
   repartirCots.value.splice(idx, 1)
