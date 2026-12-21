@@ -131,6 +131,10 @@ class CalculadoraTermopanelService
             }
             $valor = $params[$k] ?? null;
             $vacio = $valor === null || $valor === '';
+            if ($vacio && !isset($estados[$k]) && in_array($k, ConsumoTermopanelService::OPCIONALES, true)) {
+                $resueltos[$k] = $neutro;   // receta guardada antes de existir este parámetro: vale su valor neutro y sigue completa
+                continue;
+            }
             if ($est === 'pendiente' || $vacio) {
                 $motivos[] = "Parámetro pendiente: {$k}";
                 if ($neutro === null) {
@@ -221,8 +225,8 @@ class CalculadoraTermopanelService
             ['clave' => 'sales', 'etiqueta' => 'Sales (dentro del separador)', 'forma' => 'peso_por_metro', 'params' => ['base' => 'vidrio', 'cantidad_por_metro' => 0.040, 'unidad_cantidad' => 'kg', 'descuento_lado_mm' => 0, 'merma_pct' => 0], 'estados' => ['cantidad_por_metro' => 'provisional'], 'tipo_fuente' => 'ficha'],
             ['clave' => 'butilo', 'etiqueta' => 'Butilo (ambas caras)', 'forma' => 'perimetro', 'params' => ['base' => 'vidrio', 'descuento_lado_mm' => 0, 'veces' => 2, 'merma_pct' => 20], 'estados' => ['merma_pct' => 'provisional'], 'tipo_fuente' => 'ficha'],
             ['clave' => 'hotmelt', 'etiqueta' => 'Hotmelt', 'forma' => 'volumen_seccion', 'params' => ['base' => 'vidrio', 'ancho_separador_mm' => 9.5, 'holgura_butilo_mm' => 0.5, 'densidad_g_cm3' => 0.97129, 'descuento_lado_mm' => 0, 'merma_pct' => 10], 'estados' => ['holgura_butilo_mm' => 'provisional', 'densidad_g_cm3' => 'provisional', 'merma_pct' => 'provisional'], 'tipo_fuente' => 'ficha'],
-            ['clave' => 'mano_obra', 'etiqueta' => 'Mano de obra', 'forma' => 'fijo', 'params' => ['monto' => 0], 'estados' => ['monto' => 'definido'], 'tipo_fuente' => 'ninguna'],
-            ['clave' => 'otros', 'etiqueta' => 'Otros materiales', 'forma' => 'fijo', 'params' => ['monto' => 0], 'estados' => ['monto' => 'provisional'], 'tipo_fuente' => 'ninguna'],
+            ['clave' => 'mano_obra', 'etiqueta' => 'Mano de obra', 'forma' => 'fijo', 'params' => ['monto' => 0, 'reduccion_pct' => 0], 'estados' => ['monto' => 'definido', 'reduccion_pct' => 'definido'], 'tipo_fuente' => 'ninguna'],
+            ['clave' => 'otros', 'etiqueta' => 'Otros materiales', 'forma' => 'fijo', 'params' => ['monto' => 0, 'reduccion_pct' => 0], 'estados' => ['monto' => 'provisional', 'reduccion_pct' => 'definido'], 'tipo_fuente' => 'ninguna'],
         ];
     }
 }

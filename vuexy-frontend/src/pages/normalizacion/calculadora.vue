@@ -11,7 +11,7 @@
     <VAlert type="info" variant="tonal" density="compact" class="mb-4">
       <strong>Calcular no guarda nada ni cambia precios.</strong> «Guardar receta» solo guarda la receta y sus versiones: no cambia precios, fichas ni cotizaciones, y no se conecta a ventanas. Los precios salen de las fichas <strong>confirmadas</strong> de «Normalización de costos» y del catálogo (solo lectura).
       Un valor <em>provisional</em> se usa pero marca el resultado como provisional; uno <em>pendiente</em> deja el costo incompleto y no se muestra como total.
-      El margen de venta no está aquí: esto es solo costo.
+      El margen de venta no está aquí: esto es solo costo (la mano de obra puede llevar un «% de disminución» para que, al aplicar el margen, el precio incluya el monto real).
     </VAlert>
 
     <VSnackbar v-model="snack.show" :color="snack.color" location="top right" :timeout="4000">{{ snack.text }}</VSnackbar>
@@ -213,7 +213,7 @@ const clp = (n, d = 0) => (n == null ? '—' : '$' + Number(n).toLocaleString('e
 const nombreForma = { area: 'por área (m²)', perimetro: 'por perímetro (m)', unidades: 'por unidades', peso_por_metro: 'peso por metro lineal', volumen_seccion: 'volumen de sección × densidad', fijo: 'monto fijo por paño' }
 const etiquetaParam = {
   veces: 'Veces', recargo_pct: 'Recargo %', descuento_lado_mm: 'Descuento por lado (mm)', merma_pct: 'Pérdida %', cantidad: 'Cantidad por paño',
-  cantidad_por_metro: 'Cantidad por metro', ancho_mm: 'Ancho (mm)', fondo_mm: 'Fondo (mm)', ancho_separador_mm: 'Ancho del separador (mm)', holgura_butilo_mm: 'Holgura butilo (mm)', densidad_g_cm3: 'Densidad (g/cm³)', monto: 'Monto $ por paño',
+  cantidad_por_metro: 'Cantidad por metro', ancho_mm: 'Ancho (mm)', fondo_mm: 'Fondo (mm)', ancho_separador_mm: 'Ancho del separador (mm)', holgura_butilo_mm: 'Holgura butilo (mm)', densidad_g_cm3: 'Densidad (g/cm³)', monto: 'Monto real $ por paño', reduccion_pct: '% de disminución (compensa el margen)',
 }
 
 const ancho = ref(1000)

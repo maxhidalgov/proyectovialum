@@ -30,8 +30,11 @@ class ConsumoTermopanelService
         'unidades'        => ['cantidad' => null, 'merma_pct' => 0],
         'peso_por_metro'  => ['cantidad_por_metro' => null, 'descuento_lado_mm' => 0, 'merma_pct' => 0],
         'volumen_seccion' => ['ancho_mm' => null, 'fondo_mm' => null, 'ancho_separador_mm' => 0, 'holgura_butilo_mm' => 0, 'densidad_g_cm3' => null, 'descuento_lado_mm' => 0, 'merma_pct' => 0],
-        'fijo'            => ['monto' => null],
+        'fijo'            => ['monto' => null, 'reduccion_pct' => 0],
     ];
+
+    /** Parámetros que, si una receta guardada antes no los trae, valen su valor neutro sin marcarla como incompleta. */
+    public const OPCIONALES = ['reduccion_pct'];
 
     /** Perímetro en metros del vidrio o del marco (vidrio recortado d mm por lado). */
     public static function perimetroM(string $base, float $a, float $h, float $descuentoLadoMm = 0.0): float
@@ -91,7 +94,16 @@ class ConsumoTermopanelService
                 return ['cantidad' => $merma($g), 'unidad' => 'g', 'detalle' => sprintf('sección %s × %s mm × perímetro %.4f m × %s g/cm³ × (1 + %s %%)', self::f($n('ancho_mm')), self::f($n('fondo_mm')), $per, self::f($n('densidad_g_cm3')), self::f($n('merma_pct')))];
 
             case 'fijo':
-                return ['cantidad' => $n('monto'), 'unidad' => 'CLP', 'detalle' => sprintf('monto fijo por paño $%s', self::f($n('monto')))];
+                // % de disminución: el monto real baja antes de que el sistema le aplique el margen de venta (así la mano de obra no se infla).
+                $red = $n('reduccion_pct');
+                if ($red > 100) {
+                    throw new InvalidArgumentException('El % de disminución no puede pasar de 100.');
+                }
+                $monto = $n('monto');
+                $costo = $monto * (1 - $red / 100);
+                return ['cantidad' => $costo, 'unidad' => 'CLP', 'detalle' => $red > 0
+                    ? sprintf('monto real $%s − %s %% = $%s por paño (se compensa el margen de venta)', self::f($monto), self::f($red), self::f($costo))
+                    : sprintf('monto fijo por paño $%s', self::f($monto))];
         }
         throw new InvalidArgumentException("Forma de consumo inválida: '{$forma}'.");
     }

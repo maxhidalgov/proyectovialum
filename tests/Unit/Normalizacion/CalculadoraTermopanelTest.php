@@ -320,4 +320,45 @@ class CalculadoraTermopanelTest extends NormalizacionTestCase
         $this->assertCount(1, $o['cristales']);
         $this->assertEqualsWithDelta(6334, $o['cristales'][0]['costo_unitario'], 1e-9);
     }
+
+    // ── mano de obra con % de disminución (compensa el margen de venta) ────────────────────────────────
+
+    public function test_la_mano_de_obra_con_disminucion_baja_el_costo_y_muestra_el_monto_real(): void
+    {
+        $esc = $this->escenario();
+        $cambio = fn($monto, $red) => ['mano_obra' => ['params' => ['monto' => $monto, 'reduccion_pct' => $red], 'estados' => ['monto' => 'definido', 'reduccion_pct' => 'definido']]];
+
+        $sin = $this->porClave($this->calcular($this->payload(1000, 1000, $esc, $cambio(3000, 0))));
+        $con = $this->porClave($this->calcular($this->payload(1000, 1000, $esc, $cambio(3000, 50))));
+        $this->assertEqualsWithDelta(3000.0, $sin['mano_obra']['costo'], 1e-9);
+        $this->assertEqualsWithDelta(1500.0, $con['mano_obra']['costo'], 1e-9);          // con 50 % de margen, 1.500 × 2 = 3.000 de venta
+        $this->assertStringContainsString('monto real $3000', $con['mano_obra']['detalle']);
+        $this->assertStringContainsString('50 %', $con['mano_obra']['detalle']);
+        $this->assertSame('ok', $con['mano_obra']['estado']);
+    }
+
+    public function test_una_receta_guardada_antes_de_existir_el_parametro_sigue_completa(): void
+    {
+        $esc = $this->escenario();
+        $p = $this->payload(1000, 1000, $esc, ['mano_obra' => ['params' => ['monto' => 3000], 'estados' => ['monto' => 'definido']]]);
+        foreach ($p['componentes'] as $i => $c) {
+            if ($c['clave'] === 'mano_obra') {
+                unset($p['componentes'][$i]['params']['reduccion_pct'], $p['componentes'][$i]['estados']['reduccion_pct']);   // como las versiones guardadas antes
+            }
+        }
+        $mo = $this->porClave($this->calcular($p))['mano_obra'];
+        $this->assertSame('ok', $mo['estado']);
+        $this->assertEmpty($mo['motivos']);
+        $this->assertEqualsWithDelta(3000.0, $mo['costo'], 1e-9);
+    }
+
+    public function test_una_disminucion_mayor_a_100_o_negativa_deja_la_mano_de_obra_incompleta(): void
+    {
+        $esc = $this->escenario();
+        foreach ([150, -5] as $red) {
+            $mo = $this->porClave($this->calcular($this->payload(1000, 1000, $esc, ['mano_obra' => ['params' => ['monto' => 3000, 'reduccion_pct' => $red], 'estados' => ['monto' => 'definido', 'reduccion_pct' => 'definido']]])))['mano_obra'];
+            $this->assertSame('incompleto', $mo['estado'], "reduccion $red");
+            $this->assertNull($mo['costo']);
+        }
+    }
 }
