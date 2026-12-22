@@ -513,6 +513,10 @@ Route::middleware('auth:api')->group(function () {
     Route::get('/conciliacion/movimientos/{id}/nc-compras-disponibles',
         [\App\Http\Controllers\CompraMovimientoController::class, 'ncDisponiblesPorMovimiento']);
 
+    // Órdenes de trabajo de termopanel (se llenan solas al pasar la cotización a «En Producción»)
+    Route::get('/ordenes-termopanel', [\App\Http\Controllers\OrdenTermopanelController::class, 'index']);
+    Route::post('/cotizaciones/{id}/ordenes-termopanel/sincronizar', [\App\Http\Controllers\OrdenTermopanelController::class, 'sincronizar']);
+
     // Operaciones
     Route::get('/operaciones', [OperacionesController::class, 'index']);
     Route::post('/operaciones/manual', [OperacionesController::class, 'storeManual']);

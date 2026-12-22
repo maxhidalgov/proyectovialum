@@ -10,7 +10,7 @@ class Color extends Model {
 
     protected $table = 'colores'; // 👈 Aseguramos que use la tabla correcta
 
-    protected $fillable = ['nombre']; // 👈 Definir los atributos que se pueden asignar masivamente
+    protected $fillable = ['nombre', 'separador'];// 👈 Definir los atributos que se pueden asignar masivamente
 
     public function productos() {
         return $this->belongsToMany(Producto::class, 'producto_color_proveedor', 'color_id', 'producto_id');

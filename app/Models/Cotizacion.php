@@ -185,6 +185,18 @@ class Cotizacion extends Model
                     'estado_anterior' => optional(EstadoCotizacion::find($c->getOriginal('estado_cotizacion_id')))->nombre,
                     'fecha'           => now(),
                 ]);
+
+                // Al pasar a «En Producción», los termopaneles de Winperfil entran a la orden de trabajo.
+                // Si Winperfil no responde NO se frena el cambio de estado: queda en el log y se reintenta con el botón.
+                if ($c->winperfil_numero && optional(EstadoCotizacion::find($c->estado_cotizacion_id))->nombre === 'En Producción') {
+                    try {
+                        app(\App\Services\OrdenTermopanelService::class)->sincronizarDesdeWinperfil($c);
+                    } catch (\Throwable $e) {
+                        \Illuminate\Support\Facades\Log::warning('Órdenes de termopanel: no se pudieron traer al pasar a En Producción', [
+                            'cotizacion' => $c->id, 'error' => $e->getMessage(),
+                        ]);
+                    }
+                }
             }
         });
 
