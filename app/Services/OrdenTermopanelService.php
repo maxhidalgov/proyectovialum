@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Color;
 use App\Models\Cotizacion;
 use App\Models\OrdenTermopanel;
+use App\Models\ProductoColorProveedor;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -139,8 +140,162 @@ class OrdenTermopanelService
         $modelos = $this->leerModelos($cotizacion);
         $lineas  = $this->extraerLineas($modelos, $this->ventanasVendidas($cotizacion));
 
-        return $this->aplicar($cotizacion, $lineas);
+        return $this->aplicar($cotizacion, $lineas, 'winperfil');
     }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // Ventanas de nuestra app
+    // ══════════════════════════════════════════════════════════════════════
+
+    /**
+     * Qué sincronizar según el origen de la cotización: Winperfil o las ventanas del cotizador propio.
+     *
+     * @return array{creadas:int, actualizadas:int, eliminadas:int, avisos:int, total:int, errores?:array}
+     */
+    public function sincronizar(Cotizacion $cotizacion): array
+    {
+        return $cotizacion->winperfil_numero
+            ? $this->sincronizarDesdeWinperfil($cotizacion)
+            : $this->sincronizarDesdeApp($cotizacion);
+    }
+
+    /**
+     * Termopaneles de las ventanas del cotizador propio: solo los que fabricamos nosotros
+     * (producto con proveedor Vialum y receta asignada). La medida de cada paño sale del mismo
+     * cálculo que usa el costo de la ventana (CalculoVentanaService::vidriosDe).
+     */
+    public function sincronizarDesdeApp(Cotizacion $cotizacion, ?callable $panosDe = null): array
+    {
+        $errores = [];
+        $ventanas = $cotizacion->ventanas()
+            ->with(['color', 'productoVidrioProveedor.producto', 'productoVidrioProveedor.proveedor'])
+            ->orderBy('id')->get();
+        $lineas = $this->lineasDeVentanas($ventanas, $panosDe, $errores);
+
+        $res = $this->aplicar($cotizacion, $lineas, 'app');
+        $res['errores'] = $errores;
+
+        return $res;
+    }
+
+    /**
+     * Líneas de termopanel de las ventanas. $panosDe permite probar sin el cálculo real:
+     * recibe la ventana y devuelve sus paños [['ancho_mm','alto_mm','cantidad','producto_id','proveedor_id'], …].
+     */
+    public function lineasDeVentanas(iterable $ventanas, ?callable $panosDe = null, array &$errores = []): array
+    {
+        $panosDe ??= fn ($v) => CalculoVentanaService::vidriosDe($this->ventanaParaCalculo($v));
+
+        $grupos = [];
+        $n = 0;
+        foreach ($ventanas as $v) {
+            $n++;
+            $etq = 'V' . $n; // igual que la orden de trabajo en PDF de la cotización
+            try {
+                $panos = $panosDe($v);
+            } catch (\Throwable $e) {
+                $errores[] = "$etq: no se pudo calcular el vidrio ({$e->getMessage()})";
+                continue;
+            }
+
+            foreach ($panos as $p) {
+                $pcp = $this->combinacionDelVidrio($v, $p);
+                if (!$this->esTermopanelPropio($pcp)) {
+                    continue;
+                }
+                $ancho = (int) round($p['ancho_mm']);
+                $alto  = (int) round($p['alto_mm']);
+                if ($ancho <= 0 || $alto <= 0) {
+                    continue;
+                }
+
+                $k = "$etq|{$pcp->id}|$ancho|$alto";
+                if (isset($grupos[$k])) {
+                    $grupos[$k]['cantidad'] += (int) $p['cantidad'];
+                } else {
+                    $grupos[$k] = [
+                        'ventana' => $etq, 'referencia' => 'PCP' . $pcp->id, 'descripcion' => (string) $pcp->producto?->nombre,
+                        'ancho_mm' => $ancho, 'alto_mm' => $alto, 'cantidad' => (int) $p['cantidad'],
+                        'color_texto' => (string) ($v->color?->nombre ?? ''), 'es_propio' => true,
+                    ];
+                }
+            }
+        }
+
+        return $this->numerarClaves($grupos);
+    }
+
+    /** Combinación producto + proveedor + color del vidrio de un paño (misma regla de color que el cálculo de costos). */
+    private function combinacionDelVidrio($ventana, array $pano): ?ProductoColorProveedor
+    {
+        if (empty($pano['producto_id']) || empty($pano['proveedor_id'])) {
+            return null;
+        }
+        $propia = $ventana->productoVidrioProveedor;
+        if ($propia && (int) $propia->producto_id === (int) $pano['producto_id'] && (int) $propia->proveedor_id === (int) $pano['proveedor_id']) {
+            return $propia;
+        }
+
+        $candidatas = ProductoColorProveedor::with(['producto', 'proveedor'])
+            ->where('producto_id', $pano['producto_id'])
+            ->where('proveedor_id', $pano['proveedor_id'])
+            ->whereIn('color_id', array_filter([(int) $ventana->color_id, 3]))
+            ->get();
+
+        return $candidatas->firstWhere('color_id', (int) $ventana->color_id) ?? $candidatas->firstWhere('color_id', 3);
+    }
+
+    /** Termopanel fabricado por nosotros: proveedor Vialum y con receta asignada. */
+    private function esTermopanelPropio(?ProductoColorProveedor $pcp): bool
+    {
+        return $pcp && $pcp->receta_termopanel_id && stripos((string) $pcp->proveedor?->nombre, 'vialum') !== false;
+    }
+
+    /** Mismo arreglo que arma ProduccionController::resumenMateriales para calcular una ventana guardada. */
+    private function ventanaParaCalculo($v): array
+    {
+        $cpp    = $v->productoVidrioProveedor;
+        $config = $v->config ?? [];
+
+        return [
+            'tipo'             => $v->tipo_ventana_id,
+            'ancho'            => (float) $v->ancho,
+            'alto'             => (float) $v->alto,
+            'color'            => $v->color_id,
+            'cantidad'         => max(1, (int) $v->cantidad),
+            'productoVidrio'   => $cpp?->producto_id,
+            'proveedorVidrio'  => $cpp?->proveedor_id ?? $config['proveedor_vidrio'] ?? null,
+            'tipoVidrio'       => $config['tipo_vidrio'] ?? 2,
+            'manillon'         => $config['manillon'] ?? false,
+            'hojas_totales'    => $v->hojas_totales,
+            'hojas_moviles'    => $v->hojas_moviles,
+            'hojaMovilSeleccionada' => $v->hoja_movil_seleccionada,
+            'hoja1AlFrente'    => (bool) $v->hoja1_al_frente,
+            'ancho_izquierda'  => $v->ancho_izquierda,
+            'ancho_centro'     => $v->ancho_centro,
+            'ancho_derecha'    => $v->ancho_derecha,
+            'tipoVentanaIzquierda' => $v->tipo_ventana_izquierda,
+            'tipoVentanaCentro'    => $v->tipo_ventana_centro,
+            'tipoVentanaDerecha'   => $v->tipo_ventana_derecha,
+            'orientacionComp'  => $config['orientacion_comp'] ?? null,
+            'itemsComp'        => $config['items_comp'] ?? [],
+            'filas'            => $config['filas'] ?? null,
+            'columnas'         => $config['columnas'] ?? null,
+            'altos_filas'      => $config['altos_filas'] ?? null,
+            'anchos_columnas'  => $config['anchos_columnas'] ?? null,
+            'secciones'        => $config['secciones'] ?? null,
+            'perimetro_constructor' => $config['perimetro_constructor'] ?? null,
+            'marco_constructor'     => $config['marco_constructor'] ?? null,
+            'divisiones_h'     => $config['divisiones_h'] ?? [],
+            'divisiones_v'     => $config['divisiones_v'] ?? [],
+            'espacios_constructor'  => $config['espacios_constructor'] ?? null,
+            'tirador_id'       => $config['tirador_id'] ?? null,
+        ];
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // Winperfil (continuación)
+    // ══════════════════════════════════════════════════════════════════════
 
     /** lismonta de Winperfil: los «modelos» (una ventana cada uno) con sus componentes. */
     private function leerModelos(Cotizacion $c): array
@@ -229,7 +384,12 @@ class OrdenTermopanelService
             }
         }
 
-        // Identidad estable de cada línea: ventana + referencia + n° de orden dentro de esa ventana/referencia
+        return $this->numerarClaves($grupos);
+    }
+
+    /** Identidad estable de cada línea: ventana + referencia + n° de orden dentro de esa ventana/referencia. */
+    private function numerarClaves(array $grupos): array
+    {
         $contador = [];
         $lineas = [];
         foreach ($grupos as $g) {
@@ -242,14 +402,14 @@ class OrdenTermopanelService
         return $lineas;
     }
 
-    private function aplicar(Cotizacion $cotizacion, array $lineas): array
+    private function aplicar(Cotizacion $cotizacion, array $lineas, string $origen): array
     {
         $cliente = $this->nombreCliente($cotizacion);
         $res = ['creadas' => 0, 'actualizadas' => 0, 'eliminadas' => 0, 'avisos' => 0, 'total' => count($lineas)];
 
-        DB::transaction(function () use ($cotizacion, $lineas, $cliente, &$res) {
+        DB::transaction(function () use ($cotizacion, $lineas, $cliente, $origen, &$res) {
             $existentes = OrdenTermopanel::where('cotizacion_id', $cotizacion->id)
-                ->where('origen', 'winperfil')->get()->keyBy('clave');
+                ->where('origen', $origen)->get()->keyBy('clave');
             $vistas = [];
 
             foreach ($lineas as $l) {
@@ -259,7 +419,7 @@ class OrdenTermopanelService
 
                 if (!$fila) {
                     OrdenTermopanel::create($datos + [
-                        'cotizacion_id' => $cotizacion->id, 'origen' => 'winperfil', 'clave' => $l['clave'],
+                        'cotizacion_id' => $cotizacion->id, 'origen' => $origen, 'clave' => $l['clave'],
                         'estado' => 'pendiente',
                     ]);
                     $res['creadas']++;
@@ -295,7 +455,7 @@ class OrdenTermopanelService
                     $fila->delete();
                     $res['eliminadas']++;
                 } else {
-                    $aviso = 'Esta línea ya no está en la cotización de Winperfil.';
+                    $aviso = $origen === 'winperfil' ? 'Esta línea ya no está en la cotización de Winperfil.' : 'Esta línea ya no está en la cotización.';
                     if ($fila->aviso !== $aviso) {
                         $fila->aviso = $aviso;
                         $fila->save();
@@ -314,6 +474,10 @@ class OrdenTermopanelService
         $v = self::interpretarVidrio($l['referencia'], $l['descripcion']);
         [$sepAncho, $sepAlto] = self::medidaSeparador($l['ancho_mm'], $l['alto_mm']);
         [$colorId, $separador] = $this->colorYSeparador($l['color_texto']);
+
+        if (array_key_exists('es_propio', $l)) {
+            $v['es_propio'] = (bool) $l['es_propio'];
+        }
 
         return $v + [
             'cliente'      => $cliente,

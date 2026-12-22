@@ -50,6 +50,13 @@ class OrdenTermopanelTest extends NormalizacionTestCase
             DB::table('colores')->insert(['id' => $i + 1, 'nombre' => $nombre]);
         }
         (include base_path('database/migrations/2026_12_22_100000_create_ordenes_termopanel_table.php'))->up();
+        (include base_path('database/migrations/2026_12_21_100000_add_receta_termopanel_to_producto_color_proveedor.php'))->up();
+        Schema::create('ventanas', function ($t) {
+            $t->id(); $t->unsignedBigInteger('cotizacion_id'); $t->unsignedBigInteger('tipo_ventana_id')->nullable();
+            $t->decimal('ancho', 10, 2)->default(0); $t->decimal('alto', 10, 2)->default(0);
+            $t->unsignedBigInteger('color_id')->nullable(); $t->unsignedBigInteger('producto_vidrio_proveedor_id')->nullable();
+            $t->unsignedInteger('cantidad')->default(1); $t->text('config')->nullable(); $t->timestamps();
+        });
 
         $aprobada = DB::table('estados_cotizacion')->insertGetId(['nombre' => 'Aprobada']);
         $this->enProduccionId = DB::table('estados_cotizacion')->insertGetId(['nombre' => 'En Producción']);
@@ -58,6 +65,44 @@ class OrdenTermopanelTest extends NormalizacionTestCase
             'cliente_id' => $cliente, 'estado_cotizacion_id' => $aprobada, 'winperfil_numero' => '900',
             'winperfil_serie' => 'A', 'winperfil_presupuesto' => '800', 'winperfil_oferta' => 1,
         ]);
+    }
+
+    // ── Ventanas de la app: datos de apoyo ──────────────────────────────
+
+    private int $vialumId;
+    private int $digosaId;
+    private int $termoId;
+    private int $pcpVialumReceta;
+    private int $pcpVialumSinReceta;
+    private int $pcpDigosa;
+    private int $pcpMono;
+
+    private function catalogoVidrios(): void
+    {
+        DB::table('unidades')->insert([['id' => 1, 'nombre' => 'm2']]);
+        DB::table('tipos_producto')->insert([['id' => 1, 'nombre' => 'Vidrio Monolítico'], ['id' => 2, 'nombre' => 'Termopanel']]);
+        $this->vialumId = DB::table('proveedors')->insertGetId(['nombre' => 'Vialum']);
+        $this->digosaId = DB::table('proveedors')->insertGetId(['nombre' => 'Digosa']);
+        $this->termoId = DB::table('productos')->insertGetId(['nombre' => 'Termopanel 4+10+4', 'tipo' => 'vidrio', 'tipo_producto_id' => 2, 'unidad_id' => 1]);
+        $monoId = DB::table('productos')->insertGetId(['nombre' => 'Cristal 4 mm', 'tipo' => 'vidrio', 'tipo_producto_id' => 1, 'unidad_id' => 1]);
+        $this->pcpVialumReceta = DB::table('producto_color_proveedor')->insertGetId(['producto_id' => $this->termoId, 'proveedor_id' => $this->vialumId, 'color_id' => 3, 'costo' => 20000, 'receta_termopanel_id' => 1, 'receta_termopanel_numero' => 1]);
+        $this->pcpVialumSinReceta = DB::table('producto_color_proveedor')->insertGetId(['producto_id' => $this->termoId, 'proveedor_id' => $this->vialumId, 'color_id' => 1, 'costo' => 28000]);
+        $this->pcpDigosa = DB::table('producto_color_proveedor')->insertGetId(['producto_id' => $this->termoId, 'proveedor_id' => $this->digosaId, 'color_id' => 3, 'costo' => 42800]);
+        $this->pcpMono = DB::table('producto_color_proveedor')->insertGetId(['producto_id' => $monoId, 'proveedor_id' => $this->digosaId, 'color_id' => 3, 'costo' => 6000]);
+    }
+
+    private function ventanaApp(int $pcpId, int $colorId = 1): int
+    {
+        return DB::table('ventanas')->insertGetId([
+            'cotizacion_id' => $this->cotizacionId, 'tipo_ventana_id' => 1, 'ancho' => 1100, 'alto' => 2250,
+            'color_id' => $colorId, 'producto_vidrio_proveedor_id' => $pcpId, 'cantidad' => 1,
+        ]);
+    }
+
+    private function pano(float $ancho, float $alto, int $cant, ?int $proveedor = null, ?int $producto = null): array
+    {
+        return ['ancho_mm' => $ancho, 'alto_mm' => $alto, 'cantidad' => $cant,
+            'producto_id' => $producto ?? $this->termoId, 'proveedor_id' => $proveedor ?? $this->vialumId];
     }
 
     /** Un «modelo» de lismonta (una ventana) con sus líneas de vidrio. */
@@ -382,5 +427,134 @@ class OrdenTermopanelTest extends NormalizacionTestCase
         $resp = app(OrdenTermopanelController::class)->sincronizar(app(OrdenTermopanelService::class), $this->cotizacionId);
         $this->assertSame(503, $resp->getStatusCode());
         $this->assertStringContainsString('Winperfil respondió 502', $resp->getData(true)['message']);
+    }
+
+    // ── Ventanas de la app (etapa 1b) ────────────────────────────────────
+
+    public function test_app_solo_entran_los_termopaneles_vialum_con_receta(): void
+    {
+        $this->catalogoVidrios();
+        $v1 = $this->ventanaApp($this->pcpVialumReceta);
+        $v2 = $this->ventanaApp($this->pcpVialumSinReceta);
+        $v3 = $this->ventanaApp($this->pcpDigosa);
+        $v4 = $this->ventanaApp($this->pcpMono);
+        $monoId = DB::table('producto_color_proveedor')->where('id', $this->pcpMono)->value('producto_id');
+
+        $panos = [
+            $v1 => [$this->pano(1049.4, 2190.6, 2)],
+            $v2 => [$this->pano(500, 600, 1)],                                              // Vialum sin receta
+            $v3 => [$this->pano(500, 600, 1, $this->digosaId)],                              // otro proveedor
+            $v4 => [$this->pano(500, 600, 1, $this->digosaId, (int) $monoId)],               // cristal simple
+        ];
+        $r = app(OrdenTermopanelService::class)->sincronizarDesdeApp($this->cotizacion(), fn ($v) => $panos[$v->id]);
+
+        $this->assertSame(1, $r['creadas']);
+        $this->assertSame([], $r['errores']);
+        $f = OrdenTermopanel::first();
+        $this->assertSame('app', $f->origen);
+        $this->assertSame('V1', $f->ventana);
+        $this->assertSame([1049, 2191, 2], [$f->ancho_mm, $f->alto_mm, $f->cantidad], 'las medidas se redondean al mm');
+        $this->assertSame([1024, 2166], [$f->sep_ancho_mm, $f->sep_alto_mm]);
+        $this->assertSame('4+10+4', $f->composicion);
+        $this->assertTrue($f->es_propio);
+        $this->assertSame('MATE', $f->separador, 'ventana Blanco → separador MATE');
+        $this->assertSame('Cliente de Prueba SpA', $f->cliente);
+    }
+
+    public function test_app_junta_panos_iguales_numera_las_ventanas_y_usa_el_color_de_cada_una(): void
+    {
+        $this->catalogoVidrios();
+        $a = $this->ventanaApp($this->pcpVialumReceta, 1);   // V1 Blanco
+        $b = $this->ventanaApp($this->pcpVialumReceta, 2);   // V2 Negro
+        $panos = [
+            $a => [$this->pano(700, 800, 1), $this->pano(700, 800, 1), $this->pano(300, 400, 2)],
+            $b => [$this->pano(700, 800, 1)],
+        ];
+        app(OrdenTermopanelService::class)->sincronizarDesdeApp($this->cotizacion(), fn ($v) => $panos[$v->id]);
+
+        $filas = OrdenTermopanel::orderBy('id')->get();
+        $this->assertCount(3, $filas);
+        $this->assertSame([['V1', 700, 2, 'MATE'], ['V1', 300, 2, 'MATE'], ['V2', 700, 1, 'BRONCE OSCURO']],
+            $filas->map(fn ($f) => [$f->ventana, $f->ancho_mm, $f->cantidad, $f->separador])->all());
+    }
+
+    public function test_app_si_una_ventana_no_se_puede_calcular_las_demas_siguen(): void
+    {
+        $this->catalogoVidrios();
+        $a = $this->ventanaApp($this->pcpVialumReceta);
+        $b = $this->ventanaApp($this->pcpVialumReceta);
+        $r = app(OrdenTermopanelService::class)->sincronizarDesdeApp($this->cotizacion(), function ($v) use ($a) {
+            if ($v->id === $a) {
+                throw new \RuntimeException('Producto vidrio no encontrado');
+            }
+
+            return [$this->pano(500, 600, 1)];
+        });
+
+        $this->assertSame(1, $r['creadas']);
+        $this->assertCount(1, $r['errores']);
+        $this->assertStringContainsString('V1: no se pudo calcular el vidrio', $r['errores'][0]);
+        $this->assertSame('V2', OrdenTermopanel::first()->ventana);
+    }
+
+    public function test_app_un_pano_de_otra_combinacion_usa_el_color_de_la_ventana_o_sin_color(): void
+    {
+        $this->catalogoVidrios();
+        // Ventana Blanco con vidrio genérico (distinto del que tiene la ventana): se busca producto+proveedor+color Blanco, si no «Sin Color»
+        $v = $this->ventanaApp($this->pcpMono);
+        $r = app(OrdenTermopanelService::class)->sincronizarDesdeApp($this->cotizacion(), fn ($x) => [$this->pano(500, 600, 1)]);
+
+        // Para Blanco existe Vialum SIN receta → ese gana sobre el «Sin Color» con receta: no entra
+        $this->assertSame(0, $r['creadas']);
+
+        // Ventana Negro: no hay combinación Negro → cae a «Sin Color» (con receta) → entra
+        DB::table('ventanas')->where('id', $v)->update(['color_id' => 2]);
+        $r = app(OrdenTermopanelService::class)->sincronizarDesdeApp($this->cotizacion(), fn ($x) => [$this->pano(500, 600, 1)]);
+        $this->assertSame(1, $r['creadas']);
+    }
+
+    public function test_app_volver_a_sincronizar_actualiza_y_borra_solo_lo_pendiente(): void
+    {
+        $this->catalogoVidrios();
+        $a = $this->ventanaApp($this->pcpVialumReceta);
+        $b = $this->ventanaApp($this->pcpVialumReceta);
+        $s = app(OrdenTermopanelService::class);
+        $s->sincronizarDesdeApp($this->cotizacion(), fn ($v) => [$this->pano(500, 600, 1)]);
+        OrdenTermopanel::where('ventana', 'V1')->update(['estado' => 'entregada']);
+
+        // V1 cambia de medida (entregada: solo aviso) y V2 deja de tener termopanel (pendiente: se borra)
+        $r = $s->sincronizarDesdeApp($this->cotizacion(), fn ($v) => $v->id === $a ? [$this->pano(520, 600, 1)] : []);
+
+        $this->assertSame(1, $r['avisos']);
+        $this->assertSame(1, $r['eliminadas']);
+        $v1 = OrdenTermopanel::where('ventana', 'V1')->first();
+        $this->assertSame(500, $v1->ancho_mm);
+        $this->assertStringContainsString('medida 520×600 (entregada 500×600)', $v1->aviso);
+        $this->assertSame(1, OrdenTermopanel::count());
+    }
+
+    public function test_los_origenes_no_se_pisan_entre_si(): void
+    {
+        $this->catalogoVidrios();
+        $this->ventanaApp($this->pcpVialumReceta);
+        $s = app(OrdenTermopanelService::class);
+        $this->winperfilResponde([$this->modelo('V1', 'BLANCO', [['DVH04+10+04CL', 'TERMOPANEL 4+10+4 CLARO', 500, 600, 1]])]);
+        $s->sincronizarDesdeWinperfil($this->cotizacion());
+        $s->sincronizarDesdeApp($this->cotizacion(), fn ($v) => [$this->pano(700, 800, 1)]);
+        $s->sincronizarDesdeWinperfil($this->cotizacion());
+
+        $this->assertSame(['app', 'winperfil'], OrdenTermopanel::orderBy('origen')->pluck('origen')->all());
+    }
+
+    public function test_cotizacion_sin_winperfil_pasa_a_en_produccion_aunque_el_calculo_falle(): void
+    {
+        $this->catalogoVidrios();
+        DB::table('cotizaciones')->where('id', $this->cotizacionId)->update(['winperfil_numero' => null]);
+        $this->ventanaApp($this->pcpVialumReceta);   // el cálculo real no tiene perfiles en este catálogo de prueba → falla
+
+        $this->cotizacion()->update(['estado_cotizacion_id' => $this->enProduccionId]);
+
+        $this->assertSame($this->enProduccionId, (int) DB::table('cotizaciones')->where('id', $this->cotizacionId)->value('estado_cotizacion_id'));
+        $this->assertSame(0, OrdenTermopanel::count());
     }
 }

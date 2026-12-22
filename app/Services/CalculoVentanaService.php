@@ -8,6 +8,44 @@ use App\Models\ProductoColorProveedor;
 
 class CalculoVentanaService
 {
+    /**
+     * Registro opcional de los vidrios (medida de cada paño) que usa el cálculo de una ventana.
+     * null = no registra (el cálculo de precios no cambia). Lo llena vidriosDe().
+     */
+    public static ?array $registroVidrios = null;
+
+    protected static function registrarVidrio($ancho, $alto, $panos, $productoId, $proveedorId): void
+    {
+        if (self::$registroVidrios === null || $panos <= 0) {
+            return;
+        }
+        self::$registroVidrios[] = [
+            'ancho_mm'     => (float) $ancho,
+            'alto_mm'      => (float) $alto,
+            'cantidad'     => (int) round($panos),
+            'producto_id'  => $productoId ? (int) $productoId : null,
+            'proveedor_id' => $proveedorId ? (int) $proveedorId : null,
+        ];
+    }
+
+    /**
+     * Paños de vidrio de una ventana (mismas medidas con las que se calcula su costo).
+     * Devuelve [['ancho_mm','alto_mm','cantidad' (ya con la cantidad de ventanas),'producto_id','proveedor_id'], …].
+     * Lanza la misma excepción que calcularMateriales si la ventana no se puede calcular.
+     */
+    public static function vidriosDe(array $ventana): array
+    {
+        $anterior = self::$registroVidrios;
+        self::$registroVidrios = [];
+        try {
+            self::calcularMateriales($ventana);
+
+            return self::$registroVidrios;
+        } finally {
+            self::$registroVidrios = $anterior;
+        }
+    }
+
     public static function calcularMateriales(array $ventana): array
     {
         $tipoVentanaId = $ventana['tipo'] ?? null;
@@ -233,6 +271,7 @@ class CalculoVentanaService
         $anchoVidrio = max(0, $ancho - 45.6);
         $altoVidrio  = max(0, $alto - 65.6);
         $areaM2 = ($anchoVidrio / 1000) * ($altoVidrio / 1000);
+        self::registrarVidrio($anchoVidrio, $altoVidrio, $cantidad, $productoVidrioId, $proveedorVidrio);
         
         $productoVidrio = $productos[$productoVidrioId];
         
@@ -459,6 +498,7 @@ class CalculoVentanaService
         $anchoVidrio = max(0, $ancho - 93);
         $altoVidrio  = max(0, $alto - 113);
         $areaM2 = ($anchoVidrio / 1000) * ($altoVidrio / 1000);
+        self::registrarVidrio($anchoVidrio, $altoVidrio, $cantidad, $productoVidrioId, $proveedorVidrio);
 
         $productoVidrio = $productos[$productoVidrioId] ?? null;
         if (!$productoVidrio) {
@@ -817,6 +857,7 @@ class CalculoVentanaService
         $anchoVidrioHoja = ($ancho / 2) - 68;
         $altoVidrio = $alto - 116;
         $areaM2Hoja = ($anchoVidrioHoja / 1000) * ($altoVidrio / 1000);
+        self::registrarVidrio($anchoVidrioHoja, $altoVidrio, 2 * $cantidad, $productoVidrioId, $proveedorVidrio);
         $areaM2Total = $areaM2Hoja * 2; // 2 hojas
 
         $productoVidrio = $productos[$productoVidrioId] ?? null;
@@ -917,6 +958,7 @@ class CalculoVentanaService
         $anchoVidrio = max(0, $ancho - 104);
         $altoVidrio  = max(0, $alto - 104);
         $areaM2 = ($anchoVidrio / 1000) * ($altoVidrio / 1000);
+        self::registrarVidrio($anchoVidrio, $altoVidrio, $cantidad, $productoVidrioId, $proveedorVidrio);
         $productoVidrio = $productos[$productoVidrioId];
         // Verifica si existe la combinación exacta
         $vidrioMatch = $productoVidrio->coloresPorProveedor->first(function ($cpp) use ($colorId, $proveedorVidrio) {
@@ -1005,6 +1047,7 @@ class CalculoVentanaService
         $altoHoja    = $alto - 54 - 54 + 16 + 5;           // altura de la hoja (para cremona)
         $altoVidrio  = max(0, $altoHoja - 62 - 62 - 5 - 8);        // altura del vidrio
         $areaHoja    = ($anchoVidrio / 1000) * ($altoVidrio / 1000);
+        self::registrarVidrio($anchoVidrio, $altoVidrio, $hojasTotales * $cantidad, $productoVidrioId, $proveedorVidrioId);
 
         // Cálculo perfiles
         $addLinea(46, 2 * $cantidad, $alto + 5);
@@ -1256,6 +1299,7 @@ class CalculoVentanaService
         $altoHoja    = $alto - 54 - 54 + 16 + 5;               // altura de la hoja (para cremona)
         $altoVidrio  = max(0, $altoHoja - 80 - 80 - 5 - 8);    // altura del vidrio
         $areaHoja    = ($anchoVidrio / 1000) * ($altoVidrio / 1000);
+        self::registrarVidrio($anchoVidrio, $altoVidrio, $hojasTotales * $cantidad, $productoVidrioId, $proveedorVidrioId);
 
         // ✅ Cálculo perfiles según tabla - MISMAS FÓRMULAS pero con IDs nuevos
 
@@ -1546,6 +1590,7 @@ class CalculoVentanaService
         $anchoVidrio = max(0, $ancho - 276);
         $altoVidrio  = max(0, $pasoLibre ? $alto - 238 : $alto - 276);
         $areaVidrio  = ($anchoVidrio / 1000) * ($altoVidrio / 1000);
+        self::registrarVidrio($anchoVidrio, $altoVidrio, $cantidad, $productoVidrioId, $proveedorVidrioId);
 
         $productoVidrio = $productos[$productoVidrioId];
         $costoVidrio = self::buscarCostoPorColor($productoVidrio, $colorId, $proveedorVidrioId);
@@ -1772,6 +1817,7 @@ class CalculoVentanaService
         $anchoVidrio = max(0, $pasoLibre ? $ancho - 279 : $ancho - 277);
         $altoVidrio  = max(0, $pasoLibre ? $alto - 242  : $alto - 277);
         $areaVidrio  = ($anchoVidrio / 1000) * ($altoVidrio / 1000);
+        self::registrarVidrio($anchoVidrio, $altoVidrio, $cantidad, $productoVidrioId, $proveedorVidrioId);
 
         $productoVidrio = $productos[$productoVidrioId];
         $costoVidrio = self::buscarCostoPorColor($productoVidrio, $colorId, $proveedorVidrioId);
@@ -2041,6 +2087,7 @@ class CalculoVentanaService
         $anchoVidrioPorHoja = max(0, ($ancho / 2) - 241);
         $altoVidrio         = max(0, $pasoLibre ? $alto - 241 : $alto - 277);
         $areaVidrioPorHoja  = ($anchoVidrioPorHoja / 1000) * ($altoVidrio / 1000);
+        self::registrarVidrio($anchoVidrioPorHoja, $altoVidrio, 2 * $cantidad, $productoVidrioId, $proveedorVidrioId);
         $areaVidrioTotal    = $areaVidrioPorHoja * 2;
 
         $productoVidrio = $productos[$productoVidrioId];
@@ -2293,6 +2340,7 @@ class CalculoVentanaService
         $anchoVidrioPorHoja = max(0, ($ancho / 2) - 48 + 16 - 93.75 - 93.75 - 8);
         $altoVidrio         = max(0, $alto - 48 - 48 + 16 - 93.75 - 93.75 - 8);
         $areaVidrioPorHoja  = ($anchoVidrioPorHoja / 1000) * ($altoVidrio / 1000);
+        self::registrarVidrio($anchoVidrioPorHoja, $altoVidrio, 2 * $cantidad, $productoVidrioId, $proveedorVidrioId);
         $areaVidrioTotal = $areaVidrioPorHoja * 2;
 
         $productoVidrio = $productos[$productoVidrioId];
@@ -2516,6 +2564,7 @@ class CalculoVentanaService
         $altoVidrio  = max(0, $alto - 202);
         $areaHoja    = ($anchoHoja / 1000) * ($altoHoja / 1000);   // para peso brazo
         $areaVidrio  = ($anchoVidrio / 1000) * ($altoVidrio / 1000);
+        self::registrarVidrio($anchoVidrio, $altoVidrio, $cantidad, $productoVidrioId, $proveedorVidrioId);
         $productoVidrio = $productos[$productoVidrioId];
         $costoVidrio = self::buscarCostoPorColor($productoVidrio, $colorId, $proveedorVidrioId);
         $materiales[] = [
@@ -2797,6 +2846,7 @@ class CalculoVentanaService
         $altoVidrio  = max(0, $alto - 202);
         $areaHoja    = ($anchoHoja / 1000) * ($altoHoja / 1000);   // para peso brazo
         $areaVidrio  = ($anchoVidrio / 1000) * ($altoVidrio / 1000);
+        self::registrarVidrio($anchoVidrio, $altoVidrio, $cantidad, $productoVidrioId, $proveedorVidrioId);
         $productoVidrio = $productos[$productoVidrioId];
         $costoVidrio = self::buscarCostoPorColor($productoVidrio, $colorId, $proveedorVidrioId);
         $materiales[] = [
@@ -3036,6 +3086,7 @@ class CalculoVentanaService
         $altoVidrio  = max(0, $alto - 204);
         $areaHoja    = ($anchoHoja / 1000) * ($altoHoja / 1000);   // para peso brazo
         $areaVidrio  = ($anchoVidrio / 1000) * ($altoVidrio / 1000);
+        self::registrarVidrio($anchoVidrio, $altoVidrio, $cantidad, $productoVidrioId, $proveedorVidrioId);
         $productoVidrio = $productos[$productoVidrioId];
         $costoVidrio = self::buscarCostoPorColor($productoVidrio, $colorId, $proveedorVidrioId);
         $materiales[] = [
@@ -3527,6 +3578,7 @@ protected static function calcularVentanaCompuestaBay($ventanaOriginal, $seccion
         $anchoVidrio = max(0, ($ancho / 2) - 88 + 16 + 33 + 5 - 109 - 6);
         $altoVidrio  = max(0, ($alto - 44 - 44 + 20 + 5) - 109 - 6);
         $areaVidrio  = ($anchoVidrio / 1000) * ($altoVidrio / 1000);
+        self::registrarVidrio($anchoVidrio, $altoVidrio, $hojasTotales * $cantidad, $productoVidrioId, $proveedorVidrioId);
 
         $productoVidrio = $productos[$productoVidrioId];
         $costoVidrio = self::buscarCostoPorColor($productoVidrio, $colorId, $proveedorVidrioId);
@@ -3754,6 +3806,7 @@ protected static function calcularVentanaCompuestaBay($ventanaOriginal, $seccion
         $anchoVidrio = max(0, (($ancho - 88 + 16) / 2 + 33 + 5) - 109 - 6);
         $altoVidrio  = max(0, ($alto - 44 - 44 + 20 + 5) - 109 - 6);
         $areaVidrio  = ($anchoVidrio / 1000) * ($altoVidrio / 1000);
+        self::registrarVidrio($anchoVidrio, $altoVidrio, $hojasMoviles * $cantidad, $productoVidrioId, $proveedorVidrioId);
 
         // Vidrio hoja fija (directo al marco con junquillo)
         $anchoVidrioFijo = max(0, ($ancho / 2) - 36 - 19 - 6);
@@ -3761,6 +3814,7 @@ protected static function calcularVentanaCompuestaBay($ventanaOriginal, $seccion
         $areaVidrioFijo  = ($anchoVidrioFijo / 1000) * ($altoVidrioFijo / 1000);
 
         $hojasFijas = $hojasTotales - $hojasMoviles;
+        if ($hojasFijas > 0) { self::registrarVidrio($anchoVidrioFijo, $altoVidrioFijo, $hojasFijas * $cantidad, $productoVidrioId, $proveedorVidrioId); }
 
         $productoVidrio = $productos[$productoVidrioId];
         $costoVidrio = self::buscarCostoPorColor($productoVidrio, $colorId, $proveedorVidrioId);
@@ -4738,6 +4792,7 @@ protected static function calcularVentanaCompuestaBay($ventanaOriginal, $seccion
                         fn($cpp) => $cpp->color_id == $cid && $cpp->proveedor_id == $proveedorVidrio
                     );
                     $area = ($mmW / 1000) * ($mmH / 1000);
+                    self::registrarVidrio($mmW, $mmH, $cantidad, $productoVidrio->id, $proveedorVidrio);
                     $materiales[] = [
                         'producto_id'    => $productoVidrio->id,
                         'nombre'         => $productoVidrio->nombre,

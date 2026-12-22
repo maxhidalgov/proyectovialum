@@ -51,13 +51,13 @@ class OrdenTermopanelController extends Controller
         ]);
     }
 
-    /** POST /api/cotizaciones/{id}/ordenes-termopanel/sincronizar — trae de nuevo los termopaneles desde Winperfil. */
+    /** POST /api/cotizaciones/{id}/ordenes-termopanel/sincronizar — trae de nuevo los termopaneles (Winperfil o ventanas de la app). */
     public function sincronizar(OrdenTermopanelService $servicio, int $id): JsonResponse
     {
         $cotizacion = Cotizacion::with('cliente')->findOrFail($id);
 
         try {
-            $resumen = $servicio->sincronizarDesdeWinperfil($cotizacion);
+            $resumen = $servicio->sincronizar($cotizacion);
         } catch (\RuntimeException $e) {
             Log::warning('Órdenes de termopanel: no se pudo sincronizar', ['cotizacion' => $id, 'error' => $e->getMessage()]);
 
