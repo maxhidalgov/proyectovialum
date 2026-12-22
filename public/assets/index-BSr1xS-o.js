@@ -1,0 +1,1 @@
+import{a as t}from"./VistaVentanaCorredera-BMWB9b9Z.js";import{f as a,e as s,cB as o,o as r,b as e}from"./index-DrYp0Dov.js";import"./VSwitch-Bx50ASSu.js";import"./VInput-BMBxvinE.js";import"./transition-4sc6dz0U.js";import"./VSelectionControl-CGfnPOVf.js";const i={__name:"index",setup:i=>(i,n)=>(r(),a(o,null,{default:s(()=>[e(t)]),_:1}))};export{i as default};

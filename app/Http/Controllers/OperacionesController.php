@@ -574,7 +574,7 @@ class OperacionesController extends Controller
             'cotizacion_id' => $cot->id,
             'fecha'         => $data['fecha'],
             'monto'         => $data['monto'],
-            'descripcion'   => $data['nota'] ?: ('Abono cotización #' . $cot->id),
+            'descripcion'   => ($data['nota'] ?? null) ?: ('Abono cotización #' . $cot->id),
             'categoria'     => 'Nota de venta',
             'notas'         => 'Respaldo de pago sin documento (Operaciones)',
         ]);

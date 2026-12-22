@@ -9,6 +9,11 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-22 — Factura anulada por NC y error al agregar nota de venta
+- **Qué se hizo:** En Cuentas por Cobrar una factura cuyo monto queda cubierto por NC(s) emitidas que la referencian muestra el chip "Anulada por NC" en vez de "Cobrada" (montos sin cambios). Operaciones: agregar nota de venta sin descripción ya no falla con "Undefined array key nota".
+- **Archivos principales:** app/Http/Controllers/CuentasPorCobrarController.php, vuexy-frontend/src/pages/cuentas-por-cobrar/index.vue, app/Http/Controllers/OperacionesController.php.
+- **Pendiente / ojo con:** Registro de Ventas no tiene columna de estado (solo "Por Cobrar" $0); no se tocó.
+
 ## 2026-12-22 — Lista de vidrios para la CNC y exportación .xls/.csv (etapa 3, publicada el 2026-12-22)
 - **Qué se hizo:** tablas `cnc_materiales` (4 mm = código 2, 5 mm = código 4, editable) y `cnc_piezas` (grupos de vidrios iguales). Los termopaneles propios de las órdenes entran solos (cada termo = 2 vidrios, agrupados por espesor; 4+10+5 se separa en un grupo de 4 y uno de 5; empavonado/semilla queda en la nota). Además: agregar vidrios a mano, traer vidrios sueltos de una cotización (Winperfil o ventanas de la app) y exportar las filas elegidas a .xls (escritor propio BIFF8, leído de vuelta con xlrd) o .csv, con la cabecera del TEST62.xls, ordenado por espesor y marcando las filas como exportadas con fecha. Pantalla `/produccion/cnc`.
 - **Archivos principales:** `database/migrations/2026_12_23_100000_create_cnc_piezas_tables.php`, `app/Services/CncPiezaService.php`, `app/Http/Controllers/CncPiezaController.php`, `app/Support/XlsWriter.php`, `app/Models/CncPieza.php`, `vuexy-frontend/src/pages/produccion/cnc.vue`, rutas en `routes/api.php`; commit 483d7c2e en la rama `feat/ordenes-termopanel`.

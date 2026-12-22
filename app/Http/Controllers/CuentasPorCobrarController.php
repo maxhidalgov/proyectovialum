@@ -403,6 +403,15 @@ class CuentasPorCobrarController extends Controller
                 DB::raw('(SELECT nc_id, SUM(monto) as monto_nc_aplicado FROM venta_nc_aplicacion GROUP BY nc_id) as ncap'),
                 'ncap.nc_id', '=', 'df.id'
             )
+            // NC emitidas que referencian esta factura (para mostrarla como "Anulada por NC")
+            ->leftJoin(
+                DB::raw("(SELECT ncr.nc_referencia_df_id AS df_id, SUM(ncr.monto) AS monto_nc_ref
+                          FROM documentos_facturacion ncr
+                          WHERE ncr.tipo_documento_bsale_id = 2 AND ncr.estado = 'emitido'
+                            AND ncr.nc_referencia_df_id IS NOT NULL
+                          GROUP BY ncr.nc_referencia_df_id) as ncv"),
+                'ncv.df_id', '=', 'df.id'
+            )
             ->where(function ($sq) use ($clienteId) {
                 if (is_numeric($clienteId)) {
                     $sq->where('c.cliente_id', (int) $clienteId)
@@ -426,6 +435,11 @@ class CuentasPorCobrarController extends Controller
                               ELSE   df.monto - COALESCE(ec.monto_cobrado_efectivo,0)
                          END as pendiente'),
                 DB::raw('(df.tipo_documento_bsale_id = 2) as es_nc'),
+                // Factura anulada por una NC que la referencia (cubre todo su monto)
+                DB::raw('(df.tipo_documento_bsale_id <> 2
+                          AND COALESCE(ncv.monto_nc_ref, 0) >= df.monto - 1
+                          AND COALESCE(ncv.monto_nc_ref, 0) > 0) as anulada_por_nc'),
+                DB::raw('COALESCE(ncv.monto_nc_ref, 0) as monto_nc_ref'),
                 // Saldo real de la NC para aplicar a OTRAS facturas: monto bruto menos lo ya
                 // aplicado via venta_nc_aplicacion. Si la NC ya está vinculada a una factura por
                 // FolioRef (nc_referencia_df_id) y todavía no se aplicó manualmente, se considera

@@ -384,6 +384,15 @@
                               </VListItem>
                             </VList>
                           </VMenu>
+                          <VChip
+                            v-else-if="f.anulada_por_nc"
+                            size="x-small"
+                            color="error"
+                            variant="tonal"
+                            title="Esta factura tiene una nota de crédito que cubre todo su monto"
+                          >
+                            <VIcon start size="11">mdi-cancel</VIcon>Anulada por NC
+                          </VChip>
                           <template v-else-if="!f.nc_revision_estado">
                             <VChip
                               size="x-small"
