@@ -1,0 +1,213 @@
+<?php
+
+namespace Tests\Unit\Normalizacion;
+
+use App\Http\Controllers\CncPiezaController;
+use App\Models\CncPieza;
+use App\Models\OrdenTermopanel;
+use App\Services\CncPiezaService;
+use App\Services\OrdenTermopanelService;
+use App\Support\XlsWriter;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
+
+/** Lista de vidrios para la CNC (etapa 3): piezas desde las órdenes, vidrios sueltos y archivo de salida. */
+class CncPiezaTest extends NormalizacionTestCase
+{
+    private int $cotizacionId;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Schema::create('estados_cotizacion', function ($t) { $t->id(); $t->string('nombre'); $t->timestamps(); });
+        Schema::create('clientes', function ($t) { $t->id(); $t->string('razon_social')->nullable(); $t->string('first_name')->nullable(); $t->string('last_name')->nullable(); $t->timestamps(); });
+        Schema::create('cotizaciones', function ($t) {
+            $t->id(); $t->unsignedBigInteger('cliente_id')->nullable(); $t->unsignedBigInteger('estado_cotizacion_id')->nullable();
+            $t->string('estado_produccion')->nullable(); $t->string('public_token')->nullable(); $t->string('winperfil_numero')->nullable();
+            $t->string('winperfil_serie')->nullable(); $t->string('winperfil_presupuesto')->nullable(); $t->unsignedInteger('winperfil_oferta')->nullable();
+            $t->string('estado_tecnico')->nullable(); $t->decimal('total', 12, 2)->default(0); $t->timestamps();
+        });
+        Schema::create('cotizacion_detalles', function ($t) { $t->id(); $t->unsignedBigInteger('cotizacion_id'); $t->string('tipo_item')->nullable(); $t->string('descripcion')->nullable(); $t->timestamps(); });
+        foreach (['Blanco', 'Negro', 'Sin Color'] as $i => $n) {
+            DB::table('colores')->insert(['id' => $i + 1, 'nombre' => $n]);
+        }
+        (include base_path('database/migrations/2026_12_22_100000_create_ordenes_termopanel_table.php'))->up();
+        (include base_path('database/migrations/2026_12_23_100000_create_cnc_piezas_tables.php'))->up();
+        $cliente = DB::table('clientes')->insertGetId(['razon_social' => 'Cliente de Prueba SpA']);
+        $this->cotizacionId = DB::table('cotizaciones')->insertGetId([
+            'cliente_id' => $cliente, 'winperfil_numero' => '900', 'winperfil_serie' => 'A', 'winperfil_presupuesto' => '800', 'winperfil_oferta' => 1,
+        ]);
+    }
+
+    private function orden(array $extra = []): OrdenTermopanel
+    {
+        return OrdenTermopanel::create($extra + [
+            'cotizacion_id' => $this->cotizacionId, 'origen' => 'winperfil', 'clave' => 'k' . uniqid(), 'cliente' => 'Cliente de Prueba SpA',
+            'ventana' => 'V1', 'referencia' => 'DVH04+10+04CL', 'composicion' => '4+10+4', 'esp_ext_mm' => 4, 'camara_mm' => 10, 'esp_int_mm' => 4,
+            'tipo_vidrio' => 'claro', 'ancho_mm' => 932, 'alto_mm' => 1418, 'cantidad' => 1, 'es_propio' => true, 'estado' => 'pendiente',
+        ]);
+    }
+
+    private function sync(): array
+    {
+        return app(CncPiezaService::class)->sincronizarCotizacion($this->cotizacionId);
+    }
+
+    public function test_un_termo_4_10_4_son_dos_vidrios_de_4_mm_en_un_solo_grupo(): void
+    {
+        $this->orden(['cantidad' => 2]);
+        $this->sync();
+        $p = CncPieza::all();
+        $this->assertCount(1, $p);
+        $this->assertSame([4, 4, 932, 1418], [$p[0]->cantidad, $p[0]->espesor_mm, $p[0]->ancho_mm, $p[0]->alto_mm]);
+        $this->assertSame('termopanel', $p[0]->origen);
+    }
+
+    public function test_un_termo_4_10_5_se_separa_por_espesor(): void
+    {
+        $this->orden(['composicion' => '4+10+5', 'esp_int_mm' => 5, 'cantidad' => 3]);
+        $this->sync();
+        $p = CncPieza::orderBy('espesor_mm')->get();
+        $this->assertCount(2, $p);
+        $this->assertSame([[4, 3], [5, 3]], [[$p[0]->espesor_mm, $p[0]->cantidad], [$p[1]->espesor_mm, $p[1]->cantidad]]);
+    }
+
+    public function test_empavonado_deja_el_tipo_en_la_nota_y_lo_comprado_no_entra(): void
+    {
+        $this->orden(['tipo_vidrio' => 'empavonado']);
+        $this->orden(['es_propio' => false, 'ventana' => 'V2']);
+        $this->sync();
+        $this->assertSame(1, CncPieza::count());
+        $this->assertSame('EMPAVONADO', CncPieza::first()->nota);
+    }
+
+    public function test_resincronizar_actualiza_lo_pendiente_no_pisa_la_nota_y_no_toca_lo_exportado(): void
+    {
+        $o = $this->orden();
+        $this->sync();
+        CncPieza::first()->update(['nota' => 'mi nota']);
+        $o->update(['ancho_mm' => 1000]);
+        $r = $this->sync();
+        $this->assertSame(1, $r['actualizadas']);
+        $this->assertSame([1000, 'mi nota'], [CncPieza::first()->ancho_mm, CncPieza::first()->nota]);
+
+        CncPieza::first()->update(['estado' => 'exportada']);
+        $o->update(['ancho_mm' => 1200]);
+        $this->sync();
+        $this->assertSame(1000, CncPieza::first()->ancho_mm, 'ya exportada: no se modifica');
+        $this->assertSame(1, CncPieza::count());
+    }
+
+    public function test_si_la_orden_sale_o_se_descarta_la_pieza_pendiente_se_borra_y_no_vuelve(): void
+    {
+        $o = $this->orden();
+        $this->sync();
+        $o->update(['estado' => 'descartada']);
+        $r = $this->sync();
+        $this->assertSame(1, $r['eliminadas']);
+        $this->assertSame(0, CncPieza::count());
+    }
+
+    public function test_una_pieza_descartada_a_mano_no_se_recrea(): void
+    {
+        $this->orden();
+        $this->sync();
+        CncPieza::first()->update(['estado' => 'descartada']);
+        $this->sync();
+        $this->assertSame(1, CncPieza::count());
+    }
+
+    public function test_espesor_se_lee_de_la_referencia_o_la_descripcion(): void
+    {
+        $this->assertSame(5, CncPiezaService::espesorDeTexto('CR05CL'));
+        $this->assertSame(6, CncPiezaService::espesorDeTexto('LAM06CL'));
+        $this->assertSame(5, CncPiezaService::espesorDeTexto('Cristal 5 mm claro'));
+        $this->assertSame(10, CncPiezaService::espesorDeTexto('Vidrio 10mm'));
+        $this->assertNull(CncPiezaService::espesorDeTexto('Vidrio templado'));
+    }
+
+    public function test_trae_los_vidrios_simples_de_winperfil_y_no_los_termopaneles(): void
+    {
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        $det = fn ($ref, $desc, $a, $h, $u) => ['TipoElemento' => 1, 'Referencia' => $ref, 'Descripcion' => $desc, 'Longitud' => $a, 'Alto' => $h, 'Cantidad' => 1, 'TotalUnidades' => $u];
+        Http::fake(['*/erp/lismonta*' => Http::response(['datos' => ['modelos' => [
+            ['Tipo' => 'V1', 'Color' => 'BLANCO', 'Cantidad' => 1, 'detalle' => [$det('CR05CL', 'CRISTAL 5 MM CLARO', 500, 700, 2), $det('CR05CL', 'CRISTAL 5 MM CLARO', 500, 700, 1), $det('DVH04+10+04CL', 'TERMOPANEL', 900, 900, 1)]],
+        ]]], 200)]);
+        $cot = \App\Models\Cotizacion::findOrFail($this->cotizacionId);
+        $r = app(CncPiezaService::class)->traerVidriosDeCotizacion($cot);
+        $this->assertSame(1, $r['creadas']);
+        $p = CncPieza::first();
+        $this->assertSame([3, 5, 500, 700, 'cotizacion'], [$p->cantidad, $p->espesor_mm, $p->ancho_mm, $p->alto_mm, $p->origen]);
+        // volver a traer no duplica
+        $r2 = app(CncPiezaService::class)->traerVidriosDeCotizacion($cot);
+        $this->assertSame([0, 1, 1], [$r2['creadas'], $r2['existentes'], CncPieza::count()]);
+    }
+
+    public function test_el_archivo_usa_la_cabecera_de_la_maquina_los_codigos_2_y_4_y_ordena_por_espesor(): void
+    {
+        $a = CncPieza::create(['origen' => 'manual', 'cliente' => 'Francisco Loyola', 'ventana' => 'v7', 'ancho_mm' => 932, 'alto_mm' => 1418, 'cantidad' => 2, 'espesor_mm' => 5, 'estado' => 'pendiente']);
+        $b = CncPieza::create(['origen' => 'manual', 'cliente' => 'Ñandú', 'ventana' => 'v8', 'ancho_mm' => 700, 'alto_mm' => 900, 'cantidad' => 4, 'espesor_mm' => 4, 'nota' => 'EMPAVONADO', 'estado' => 'pendiente']);
+        $c = CncPieza::create(['origen' => 'manual', 'ancho_mm' => 100, 'alto_mm' => 100, 'cantidad' => 1, 'espesor_mm' => 8, 'estado' => 'pendiente']);
+
+        $r = app(CncPiezaService::class)->filasParaArchivo([$a->id, $b->id, $c->id]);
+        $this->assertSame('Piece Number', $r['filas'][0][0]);
+        $this->assertSame(24, count($r['filas'][0]));
+        $this->assertSame([4, 700, 900, 'Ñandú', 'v8', 2, 'EMPAVONADO', '', 0], $r['filas'][1]);
+        $this->assertSame([2, 932, 1418, 'Francisco Loyola', 'v7', 4, '', '', 0], $r['filas'][2]);
+        $this->assertCount(1, $r['omitidas'], 'el de 8 mm no tiene código y se avisa');
+    }
+
+    public function test_csv_con_comillas_y_latin1_y_xls_con_firma_ole(): void
+    {
+        $s = app(CncPiezaService::class);
+        $csv = $s->csv([['Piece Number', 'Customer'], [2, 'Pérez, "Juan"']]);
+        $this->assertSame("Piece Number,Customer\r\n2,\"P\xE9rez, \"\"Juan\"\"\"\r\n", $csv);
+        $this->assertSame("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1", substr($s->xls([['a', 1, 2.5]]), 0, 8));
+        $this->assertSame(0, strlen(XlsWriter::build([['x']])) % 512);
+    }
+
+    public function test_exportar_marca_como_exportada_solo_si_se_pide_y_responde_422_si_no_hay_nada(): void
+    {
+        $this->actingAs(new \Illuminate\Auth\GenericUser(['id' => 5, 'name' => 'T']), 'api');
+        $p = CncPieza::create(['origen' => 'manual', 'ancho_mm' => 100, 'alto_mm' => 200, 'cantidad' => 1, 'espesor_mm' => 4, 'estado' => 'pendiente']);
+        $malo = CncPieza::create(['origen' => 'manual', 'ancho_mm' => 100, 'alto_mm' => 200, 'cantidad' => 1, 'espesor_mm' => 9, 'estado' => 'pendiente']);
+        $c = app(CncPiezaController::class);
+
+        $resp = $c->exportar(Request::create('/x', 'GET', ['ids' => [$p->id, $malo->id], 'formato' => 'csv']), app(CncPiezaService::class));
+        $this->assertSame('1', $resp->headers->get('X-Cnc-Omitidas'));
+        $this->assertSame('pendiente', $p->fresh()->estado, 'sin marcar no cambia de estado');
+
+        $c->exportar(Request::create('/x', 'GET', ['ids' => [$p->id, $malo->id], 'formato' => 'xls', 'marcar' => 1]), app(CncPiezaService::class));
+        $this->assertSame('exportada', $p->fresh()->estado);
+        $this->assertNotNull($p->fresh()->exportada_at);
+        $this->assertSame(5, (int) $p->fresh()->exportada_por);
+        $this->assertSame('pendiente', $malo->fresh()->estado, 'la omitida no se marca');
+
+        $vacio = $c->exportar(Request::create('/x', 'GET', ['ids' => [$malo->id], 'formato' => 'xls']), app(CncPiezaService::class));
+        $this->assertSame(422, $vacio->getStatusCode());
+    }
+
+    public function test_crear_manual_y_cambiar_estado_con_fecha(): void
+    {
+        $this->actingAs(new \Illuminate\Auth\GenericUser(['id' => 5, 'name' => 'T']), 'api');
+        $c = app(CncPiezaController::class);
+        $resp = $c->crear(Request::create('/x', 'POST', ['ancho_mm' => 800, 'alto_mm' => 900, 'cantidad' => 2, 'espesor_mm' => 5]));
+        $this->assertSame(201, $resp->getStatusCode());
+        $id = CncPieza::first()->id;
+        $c->cambiarEstado(Request::create('/x', 'POST', ['ids' => [$id], 'estado' => 'exportada', 'fecha' => '2026-12-10']));
+        $this->assertSame('2026-12-10', CncPieza::first()->exportada_at->format('Y-m-d'));
+        $c->cambiarEstado(Request::create('/x', 'POST', ['ids' => [$id], 'estado' => 'pendiente']));
+        $this->assertNull(CncPieza::first()->exportada_at);
+    }
+
+    public function test_descartar_una_orden_desde_el_controlador_saca_sus_piezas(): void
+    {
+        $this->actingAs(new \Illuminate\Auth\GenericUser(['id' => 5, 'name' => 'T']), 'api');
+        $o = $this->orden();
+        $this->sync();
+        app(\App\Http\Controllers\OrdenTermopanelController::class)->cambiarEstado(Request::create('/x', 'POST', ['ids' => [$o->id], 'estado' => 'descartada']));
+        $this->assertSame(0, CncPieza::count());
+    }
+}

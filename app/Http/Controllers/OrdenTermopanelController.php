@@ -112,6 +112,16 @@ class OrdenTermopanelController extends Controller
 
         $n = OrdenTermopanel::whereIn('id', $datos['ids'])->update($cambio);
 
+        if ($datos['estado'] === 'descartada') {
+            try { // la lista de la CNC nunca debe impedir descartar
+                foreach (OrdenTermopanel::whereIn('id', $datos['ids'])->pluck('cotizacion_id')->unique() as $cid) {
+                    app(\App\Services\CncPiezaService::class)->sincronizarCotizacion((int) $cid);
+                }
+            } catch (\Throwable $e) {
+                Log::warning('CNC: no se pudo actualizar la lista al descartar', ['error' => $e->getMessage()]);
+            }
+        }
+
         return response()->json(['message' => "$n fila(s) actualizadas.", 'actualizadas' => $n]);
     }
 

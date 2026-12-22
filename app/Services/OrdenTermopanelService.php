@@ -226,7 +226,7 @@ class OrdenTermopanelService
     }
 
     /** Combinación producto + proveedor + color del vidrio de un paño (misma regla de color que el cálculo de costos). */
-    private function combinacionDelVidrio($ventana, array $pano): ?ProductoColorProveedor
+    public function combinacionDelVidrio($ventana, array $pano): ?ProductoColorProveedor
     {
         if (empty($pano['producto_id']) || empty($pano['proveedor_id'])) {
             return null;
@@ -252,7 +252,7 @@ class OrdenTermopanelService
     }
 
     /** Mismo arreglo que arma ProduccionController::resumenMateriales para calcular una ventana guardada. */
-    private function ventanaParaCalculo($v): array
+    public function ventanaParaCalculo($v): array
     {
         $cpp    = $v->productoVidrioProveedor;
         $config = $v->config ?? [];
@@ -298,7 +298,7 @@ class OrdenTermopanelService
     // ══════════════════════════════════════════════════════════════════════
 
     /** lismonta de Winperfil: los «modelos» (una ventana cada uno) con sus componentes. */
-    private function leerModelos(Cotizacion $c): array
+    public function leerModelos(Cotizacion $c): array
     {
         try {
             $res = Http::connectTimeout(10)->timeout(60)->get("{$this->baseUrl}/erp/lismonta", [
@@ -324,7 +324,7 @@ class OrdenTermopanelService
     }
 
     /** Venta parcial: solo las ventanas vendidas (mismo criterio que la lista de materiales). */
-    private function ventanasVendidas(Cotizacion $c): ?array
+    public function ventanasVendidas(Cotizacion $c): ?array
     {
         if ($c->estado_tecnico !== 'sin_oferta') {
             return null;
@@ -465,6 +465,13 @@ class OrdenTermopanelService
             }
         });
 
+        // La lista de la CNC se mantiene al día con las órdenes (nunca debe bloquear la sincronización)
+        try {
+            app(CncPiezaService::class)->sincronizarCotizacion($cotizacion->id);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('CNC: no se pudo actualizar la lista', ['cotizacion' => $cotizacion->id, 'error' => $e->getMessage()]);
+        }
+
         return $res;
     }
 
@@ -515,7 +522,7 @@ class OrdenTermopanelService
         return $partes ? 'La cotización cambió después de entregar: ' . implode('; ', $partes) . '.' : null;
     }
 
-    private function nombreCliente(Cotizacion $c): ?string
+    public function nombreCliente(Cotizacion $c): ?string
     {
         $cl = $c->cliente;
         if (!$cl) {
@@ -529,7 +536,7 @@ class OrdenTermopanelService
         return $n !== '' ? $n : null;
     }
 
-    private function limpiar(string $s): string
+    public function limpiar(string $s): string
     {
         if ($s !== '' && !mb_check_encoding($s, 'UTF-8')) {
             $s = mb_convert_encoding($s, 'UTF-8', 'Windows-1252');

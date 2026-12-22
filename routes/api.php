@@ -520,6 +520,14 @@ Route::middleware('auth:api')->group(function () {
     Route::post('/ordenes-termopanel/estado', [\App\Http\Controllers\OrdenTermopanelController::class, 'cambiarEstado']);
     Route::patch('/ordenes-termopanel/{id}', [\App\Http\Controllers\OrdenTermopanelController::class, 'actualizar']);
     Route::post('/cotizaciones/{id}/ordenes-termopanel/sincronizar', [\App\Http\Controllers\OrdenTermopanelController::class, 'sincronizar']);
+    // CNC de corte de vidrio
+    Route::get('/cnc-piezas', [\App\Http\Controllers\CncPiezaController::class, 'index']);
+    Route::get('/cnc-piezas/exportar', [\App\Http\Controllers\CncPiezaController::class, 'exportar']);
+    Route::post('/cnc-piezas', [\App\Http\Controllers\CncPiezaController::class, 'crear']);
+    Route::post('/cnc-piezas/estado', [\App\Http\Controllers\CncPiezaController::class, 'cambiarEstado']);
+    Route::patch('/cnc-piezas/{id}', [\App\Http\Controllers\CncPiezaController::class, 'actualizar']);
+    Route::put('/cnc-materiales/{espesor}', [\App\Http\Controllers\CncPiezaController::class, 'guardarMaterial']);
+    Route::post('/cotizaciones/{id}/cnc-piezas/traer', [\App\Http\Controllers\CncPiezaController::class, 'traerDeCotizacion']);
 
     // Operaciones
     Route::get('/operaciones', [OperacionesController::class, 'index']);
