@@ -78,6 +78,7 @@ const allMenuItems = [
     children: [
       { title: 'Operaciones',        to: { name: 'operaciones' },    icon: { icon: 'mdi-view-column' },     permission: 'area_produccion' },
       { title: 'Producción',         to: { name: 'produccion' },     icon: { icon: 'mdi-scissors-cutting' },permission: 'area_produccion' },
+      { title: 'Órdenes de termopanel', to: { name: 'produccion-termopaneles' }, icon: { icon: 'mdi-window-closed-variant' }, permission: 'area_produccion' },
       { title: 'Órdenes de Compra',  to: { name: 'ordenes-compra' }, icon: { icon: 'mdi-cart-arrow-down' }, permission: 'area_produccion' },
       { title: 'Calendario',         to: { name: 'calendario' },     icon: { icon: 'mdi-calendar-month' },  permission: 'area_produccion' },
     ],

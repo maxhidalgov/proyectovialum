@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Cotizacion;
 use App\Models\OrdenTermopanel;
 use App\Services\OrdenTermopanelService;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -65,6 +67,102 @@ class OrdenTermopanelController extends Controller
         }
 
         return response()->json(['message' => 'Termopaneles sincronizados.', 'resumen' => $resumen]);
+    }
+
+    /**
+     * PATCH /api/ordenes-termopanel/{id} — lo único que se edita a mano: observaciones y color del separador
+     * (por si Winperfil trae un color que no está en la tabla). Las medidas siempre vienen de la cotización.
+     */
+    public function actualizar(Request $request, int $id): JsonResponse
+    {
+        $datos = $request->validate([
+            'observaciones' => 'nullable|string|max:1000',
+            'separador'     => 'nullable|string|max:30',
+        ]);
+
+        $fila = OrdenTermopanel::findOrFail($id);
+        $fila->fill($datos)->save(); // validate() solo devuelve lo que vino en la petición
+
+        return response()->json($this->formato($fila->fresh()));
+    }
+
+    /**
+     * POST /api/ordenes-termopanel/estado  { ids: [], estado: pendiente|entregada|descartada, fecha?: AAAA-MM-DD }
+     * «entregada» = se pasó a fabricación (queda la fecha y quién lo marcó, para sacar m² por mes).
+     */
+    public function cambiarEstado(Request $request): JsonResponse
+    {
+        $datos = $request->validate([
+            'ids'     => 'required|array|min:1|max:500',
+            'ids.*'   => 'integer',
+            'estado'  => 'required|in:pendiente,entregada,descartada',
+            'fecha'   => 'nullable|date',
+        ]);
+
+        $cambio = ['estado' => $datos['estado']];
+        if ($datos['estado'] === 'entregada') {
+            $cambio += [
+                'entregada_at'  => !empty($datos['fecha']) ? \Illuminate\Support\Carbon::parse($datos['fecha'])->setTimeFromTimeString(now()->format('H:i:s')) : now(),
+                'entregada_por' => Auth::id(),
+                'aviso'         => null,
+            ];
+        } else {
+            $cambio += ['entregada_at' => null, 'entregada_por' => null];
+        }
+
+        $n = OrdenTermopanel::whereIn('id', $datos['ids'])->update($cambio);
+
+        return response()->json(['message' => "$n fila(s) actualizadas.", 'actualizadas' => $n]);
+    }
+
+    /** GET /api/ordenes-termopanel/pdf?ids[]=…  — la orden de trabajo para el trabajador (las filas elegidas). */
+    public function pdf(Request $request)
+    {
+        $request->validate(['ids' => 'required|array|min:1|max:500', 'ids.*' => 'integer']);
+
+        $filas = OrdenTermopanel::whereIn('id', $request->input('ids'))
+            ->orderBy('cliente')->orderBy('cotizacion_id')->orderBy('id')->get()
+            ->map(fn (OrdenTermopanel $o) => $this->formato($o));
+
+        $pdf = Pdf::loadView('ordenes-termopanel.pdf', [
+            'filas'   => $filas,
+            'fecha'   => now()->format('d-m-Y'),
+            'totales' => ['termos' => (int) $filas->sum('cantidad'), 'm2' => round($filas->sum('m2'), 2), 'ml' => round($filas->sum('ml'), 2)],
+        ])->setPaper('letter', 'landscape');
+
+        return $pdf->download('Orden_termopaneles_' . now()->format('Ymd_His') . '.pdf');
+    }
+
+    /** GET /api/ordenes-termopanel/resumen-mensual?meses=12 — m² y ML de lo entregado a fabricación, por mes. */
+    public function resumenMensual(Request $request): JsonResponse
+    {
+        $meses = max(1, min(36, $request->integer('meses', 12)));
+        $desde = now()->startOfMonth()->subMonths($meses - 1);
+
+        $porMes = [];
+        for ($i = 0; $i < $meses; $i++) {
+            $porMes[$desde->copy()->addMonths($i)->format('Y-m')] = ['mes' => $desde->copy()->addMonths($i)->format('Y-m'), 'termos' => 0, 'm2' => 0.0, 'ml' => 0.0, 'filas' => 0];
+        }
+
+        OrdenTermopanel::where('estado', 'entregada')->where('entregada_at', '>=', $desde)->get()
+            ->each(function (OrdenTermopanel $o) use (&$porMes) {
+                $k = $o->entregada_at->format('Y-m');
+                if (!isset($porMes[$k])) {
+                    return;
+                }
+                $f = $this->formato($o);
+                $porMes[$k]['termos'] += (int) $o->cantidad;
+                $porMes[$k]['m2']     += $f['m2'];
+                $porMes[$k]['ml']     += $f['ml'];
+                $porMes[$k]['filas']++;
+            });
+
+        foreach ($porMes as &$m) {
+            $m['m2'] = round($m['m2'], 2);
+            $m['ml'] = round($m['ml'], 2);
+        }
+
+        return response()->json(['meses' => array_values($porMes)]);
     }
 
     private function formato(OrdenTermopanel $o): array

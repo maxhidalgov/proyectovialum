@@ -118,6 +118,7 @@ class OrdenTermopanelTest extends NormalizacionTestCase
 
     private function winperfilResponde(array $modelos): void
     {
+        Http::swap(new \Illuminate\Http\Client\Factory()); // si no, un fake nuevo se suma al anterior y gana el primero
         Http::fake(['*/erp/lismonta*' => Http::response(['datos' => ['cabecera' => [], 'modelos' => $modelos]], 200)]);
     }
 
@@ -349,6 +350,7 @@ class OrdenTermopanelTest extends NormalizacionTestCase
 
     public function test_si_winperfil_no_responde_se_avisa_con_un_mensaje_claro(): void
     {
+        Http::swap(new \Illuminate\Http\Client\Factory());
         Http::fake(['*/erp/lismonta*' => Http::response('', 500)]);
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('Winperfil respondió 500');
@@ -378,6 +380,7 @@ class OrdenTermopanelTest extends NormalizacionTestCase
 
     public function test_si_winperfil_esta_apagado_el_cambio_de_estado_igual_se_guarda(): void
     {
+        Http::swap(new \Illuminate\Http\Client\Factory());
         Http::fake(['*/erp/lismonta*' => Http::response('', 503)]);
 
         $this->cotizacion()->update(['estado_cotizacion_id' => $this->enProduccionId]);
@@ -423,6 +426,7 @@ class OrdenTermopanelTest extends NormalizacionTestCase
 
     public function test_el_endpoint_de_sincronizar_responde_503_con_el_motivo_si_winperfil_falla(): void
     {
+        Http::swap(new \Illuminate\Http\Client\Factory());
         Http::fake(['*/erp/lismonta*' => Http::response('', 502)]);
         $resp = app(OrdenTermopanelController::class)->sincronizar(app(OrdenTermopanelService::class), $this->cotizacionId);
         $this->assertSame(503, $resp->getStatusCode());
@@ -556,5 +560,105 @@ class OrdenTermopanelTest extends NormalizacionTestCase
 
         $this->assertSame($this->enProduccionId, (int) DB::table('cotizaciones')->where('id', $this->cotizacionId)->value('estado_cotizacion_id'));
         $this->assertSame(0, OrdenTermopanel::count());
+    }
+
+    // ── Etapa 2: estados, observaciones, PDF y resumen mensual ───────────
+
+    private function dosFilas(): array
+    {
+        $this->winperfilResponde([
+            $this->modelo('V1', 'BLANCO', [['DVH04+10+04CL', 'TERMOPANEL 4+10+4 CLARO', 1000, 2000, 2]]),
+            $this->modelo('V2', 'NEGRO', [['DVH04+10+04CL', 'TERMOPANEL 4+10+4 CLARO', 500, 600, 1]]),
+        ]);
+        app(OrdenTermopanelService::class)->sincronizarDesdeWinperfil($this->cotizacion());
+
+        return OrdenTermopanel::orderBy('id')->pluck('id')->all();
+    }
+
+    public function test_entregar_a_fabricacion_guarda_fecha_y_quien_lo_marco(): void
+    {
+        [$a, $b] = $this->dosFilas();
+        $this->actingAs(new \Illuminate\Auth\GenericUser(['id' => 77, 'name' => 'Tester']), 'api');
+
+        $r = app(OrdenTermopanelController::class)->cambiarEstado(new Request(['ids' => [$a], 'estado' => 'entregada', 'fecha' => '2026-12-10']));
+
+        $this->assertSame(1, $r->getData(true)['actualizadas']);
+        $f = OrdenTermopanel::find($a);
+        $this->assertSame('entregada', $f->estado);
+        $this->assertSame('2026-12-10', $f->entregada_at->format('Y-m-d'));
+        $this->assertNotNull($f->entregada_por);
+        $this->assertSame('pendiente', OrdenTermopanel::find($b)->estado, 'la otra no se toca');
+    }
+
+    public function test_volver_a_pendiente_borra_la_fecha_y_descartar_la_saca_de_la_lista(): void
+    {
+        [$a, $b] = $this->dosFilas();
+        $c = app(OrdenTermopanelController::class);
+        $c->cambiarEstado(new Request(['ids' => [$a], 'estado' => 'entregada']));
+        $c->cambiarEstado(new Request(['ids' => [$a], 'estado' => 'pendiente']));
+        $c->cambiarEstado(new Request(['ids' => [$b], 'estado' => 'descartada']));
+
+        $f = OrdenTermopanel::find($a);
+        $this->assertSame(['pendiente', null], [$f->estado, $f->entregada_at]);
+        $lista = $c->index(new Request())->getData(true);
+        $this->assertSame([$a], array_column($lista['data'], 'id'), 'la descartada no aparece por defecto');
+        $this->assertSame(1, count($c->index(new Request(['estado' => ['descartada']]))->getData(true)['data']));
+    }
+
+    public function test_entregar_limpia_el_aviso_y_el_estado_es_validado(): void
+    {
+        [$a] = $this->dosFilas();
+        OrdenTermopanel::where('id', $a)->update(['aviso' => 'cambió algo']);
+        app(OrdenTermopanelController::class)->cambiarEstado(new Request(['ids' => [$a], 'estado' => 'entregada']));
+        $this->assertNull(OrdenTermopanel::find($a)->aviso);
+
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        app(OrdenTermopanelController::class)->cambiarEstado(Request::create('/x', 'POST', ['ids' => [$a], 'estado' => 'inventado']));
+    }
+
+    public function test_las_observaciones_y_el_separador_se_editan_pero_las_medidas_no(): void
+    {
+        [$a] = $this->dosFilas();
+        $c = app(OrdenTermopanelController::class);
+
+        $r = $c->actualizar(Request::create('/x', 'PATCH', ['observaciones' => 'Cara interior empavonada', 'separador' => 'BRONCE CLARO', 'ancho_mm' => 1]), $a);
+
+        $f = OrdenTermopanel::find($a);
+        $this->assertSame(['Cara interior empavonada', 'BRONCE CLARO', 1000], [$f->observaciones, $f->separador, $f->ancho_mm]);
+        $this->assertSame(200, $r->getStatusCode());
+
+        // Solo observaciones: el separador no se borra
+        $c->actualizar(Request::create('/x', 'PATCH', ['observaciones' => 'Otra']), $a);
+        $this->assertSame('BRONCE CLARO', OrdenTermopanel::find($a)->separador);
+    }
+
+    public function test_pdf_para_el_trabajador_se_genera_con_las_filas_elegidas(): void
+    {
+        [$a, $b] = $this->dosFilas();
+        OrdenTermopanel::where('id', $a)->update(['observaciones' => 'Empavonar']);
+
+        $resp = app(OrdenTermopanelController::class)->pdf(Request::create('/x', 'GET', ['ids' => [$a]]));
+
+        $this->assertSame(200, $resp->getStatusCode());
+        $this->assertStringContainsString('application/pdf', $resp->headers->get('content-type'));
+        $this->assertStringStartsWith('%PDF', $resp->getContent() ?: '');
+    }
+
+    public function test_resumen_mensual_suma_m2_por_mes_de_entrega(): void
+    {
+        [$a, $b] = $this->dosFilas();
+        $c = app(OrdenTermopanelController::class);
+        $c->cambiarEstado(new Request(['ids' => [$a], 'estado' => 'entregada', 'fecha' => now()->format('Y-m-15')]));
+        $c->cambiarEstado(new Request(['ids' => [$b], 'estado' => 'entregada', 'fecha' => now()->subMonth()->format('Y-m-10')]));
+
+        $meses = $c->resumenMensual(new Request(['meses' => 3]))->getData(true)['meses'];
+
+        $this->assertCount(3, $meses);
+        $actual = end($meses);
+        $this->assertSame(now()->format('Y-m'), $actual['mes']);
+        $this->assertEqualsWithDelta(4.0, $actual['m2'], 0.001, '1,000 × 2,000 m × 2 termos');
+        $this->assertSame(2, $actual['termos']);
+        $this->assertEqualsWithDelta(0.3, $meses[1]['m2'], 0.001, '0,5 × 0,6 × 1');
+        $this->assertSame(0, $meses[0]['termos']);
     }
 }

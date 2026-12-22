@@ -515,6 +515,10 @@ Route::middleware('auth:api')->group(function () {
 
     // Órdenes de trabajo de termopanel (se llenan solas al pasar la cotización a «En Producción»)
     Route::get('/ordenes-termopanel', [\App\Http\Controllers\OrdenTermopanelController::class, 'index']);
+    Route::get('/ordenes-termopanel/pdf', [\App\Http\Controllers\OrdenTermopanelController::class, 'pdf']);
+    Route::get('/ordenes-termopanel/resumen-mensual', [\App\Http\Controllers\OrdenTermopanelController::class, 'resumenMensual']);
+    Route::post('/ordenes-termopanel/estado', [\App\Http\Controllers\OrdenTermopanelController::class, 'cambiarEstado']);
+    Route::patch('/ordenes-termopanel/{id}', [\App\Http\Controllers\OrdenTermopanelController::class, 'actualizar']);
     Route::post('/cotizaciones/{id}/ordenes-termopanel/sincronizar', [\App\Http\Controllers\OrdenTermopanelController::class, 'sincronizar']);
 
     // Operaciones
