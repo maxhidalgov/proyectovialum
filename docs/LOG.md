@@ -10,7 +10,7 @@ Entradas más recientes arriba. Formato:
 ---
 
 ## 2026-12-28 — Termopaneles: carga automática al pasar a «Lista para Corte» y botón «Traer de una cotización»
-- **Qué se hizo:** el disparador automático ahora es el estado de producción de Operaciones «Lista para Corte» (antes escuchaba el estado comercial «En Producción», que en el flujo real no se usa). Botón «Traer de una cotización» en la pantalla de termopaneles: trae los termopaneles de una cotización por número (reintento si Winperfil estaba apagado, o sin esperar el cambio de estado); no duplica.
+- **Qué se hizo:** el disparador automático ahora es la salida de «En Espera de Medidas» (estado de producción de Operaciones) hacia Lista para Corte, En Fabricación, Fabricadas OK o Instalada (antes escuchaba el estado comercial «En Producción», que en el flujo real no se usa). Botón «Traer de una cotización» en la pantalla de termopaneles: trae los termopaneles de una cotización por número (reintento si Winperfil estaba apagado, o sin esperar el cambio de estado); no duplica.
 - **Archivos principales:** `app/Models/Cotizacion.php` (hook `updated`), `vuexy-frontend/src/pages/produccion/termopaneles.vue`, `tests/Unit/Normalizacion/OrdenTermopanelTest.php`.
 - **Pendiente / ojo con:** si una cotización ya está en «Lista para Corte» o más adelante, no se vuelve a disparar: usar el botón. Cotizaciones cuyos termos ya están en el Excel (importado): descartar los duplicados a mano.
 

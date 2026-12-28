@@ -177,14 +177,16 @@ class Cotizacion extends Model
                     'fecha'           => now(),
                 ]);
 
-                // Al pasar a «Lista para Corte» (medidas confirmadas), los termopaneles (de Winperfil o de las ventanas de la app)
-                // entran a la orden de trabajo. Si Winperfil no responde NO se frena el cambio de estado: queda en el log
-                // y se reintenta con el botón «Traer de una cotización».
-                if ($c->estado_produccion === 'Lista para Corte') {
+                // Al salir de «En Espera de Medidas» hacia cualquier estado posterior (Lista para Corte, En Fabricación,
+                // Fabricadas OK o Instalada), los termopaneles (de Winperfil o de las ventanas de la app) entran a la orden
+                // de trabajo. Si Winperfil no responde NO se frena el cambio de estado: queda en el log y se reintenta
+                // con el botón «Traer de una cotización». Es idempotente: no duplica.
+                $posteriores = ['Lista para Corte', 'En Fabricación', 'Fabricadas OK', 'Instalada'];
+                if (in_array($c->estado_produccion, $posteriores, true) && !in_array($c->getOriginal('estado_produccion'), $posteriores, true)) {
                     try {
                         app(\App\Services\OrdenTermopanelService::class)->sincronizar($c);
                     } catch (\Throwable $e) {
-                        \Illuminate\Support\Facades\Log::warning('Órdenes de termopanel: no se pudieron traer al pasar a Lista para Corte', [
+                        \Illuminate\Support\Facades\Log::warning('Órdenes de termopanel: no se pudieron traer al salir de En Espera de Medidas', [
                             'cotizacion' => $c->id, 'error' => $e->getMessage(),
                         ]);
                     }

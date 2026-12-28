@@ -382,6 +382,28 @@ class OrdenTermopanelTest extends NormalizacionTestCase
         $this->assertSame(2, OrdenTermopanel::first()->cantidad);
     }
 
+    public function test_saltar_a_instalada_o_en_fabricacion_tambien_los_carga_y_los_cambios_posteriores_no_repiten(): void
+    {
+        $this->winperfilResponde([$this->modelo('V1', 'BLANCO', [['DVH04+10+04CL', 'TERMOPANEL 4+10+4 CLARO', 500, 600, 2]])]);
+        DB::table('cotizaciones')->where('id', $this->cotizacionId)->update(['estado_produccion' => 'En Espera de Medidas']);
+
+        $this->cotizacion()->update(['estado_produccion' => 'Instalada']);
+        $this->assertSame(1, OrdenTermopanel::count(), 'de En Espera de Medidas directo a Instalada');
+
+        // un cambio entre estados posteriores no vuelve a leer Winperfil
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake();
+        $this->cotizacion()->update(['estado_produccion' => 'En Fabricación']);
+        Http::assertNothingSent();
+    }
+
+    public function test_una_cotizacion_sin_estado_de_produccion_que_salta_a_fabricacion_tambien_los_carga(): void
+    {
+        $this->winperfilResponde([$this->modelo('V1', 'BLANCO', [['DVH04+10+04CL', 'TERMOPANEL 4+10+4 CLARO', 500, 600, 1]])]);
+        $this->cotizacion()->update(['estado_produccion' => 'En Fabricación']);
+        $this->assertSame(1, OrdenTermopanel::count());
+    }
+
     public function test_si_winperfil_esta_apagado_el_cambio_de_estado_igual_se_guarda(): void
     {
         Http::swap(new \Illuminate\Http\Client\Factory());
@@ -398,7 +420,7 @@ class OrdenTermopanelTest extends NormalizacionTestCase
         Http::fake();
         $otro = DB::table('estados_cotizacion')->insertGetId(['nombre' => 'Entregada']);
         $this->cotizacion()->update(['estado_cotizacion_id' => $otro]);
-        $this->cotizacion()->update(['estado_produccion' => 'En Fabricación']);
+        $this->cotizacion()->update(['estado_produccion' => 'En Espera de Medidas']);
         Http::assertNothingSent();
     }
 
