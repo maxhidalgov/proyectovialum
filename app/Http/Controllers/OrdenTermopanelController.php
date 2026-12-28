@@ -194,6 +194,22 @@ class OrdenTermopanelController extends Controller
         return response()->json(['meses' => array_values($porMes), 'sin_mes' => array_values($porAnio)]);
     }
 
+    /**
+     * GET /api/ordenes-termopanel/productos — termopaneles del catálogo (productos tipo 2), para elegir la composición
+     * al agregar a mano. Cada uno trae la composición y el tipo de vidrio deducidos del nombre.
+     */
+    public function productos(): JsonResponse
+    {
+        $lista = \App\Models\Producto::where('tipo_producto_id', 2)->orderBy('nombre')->get(['id', 'nombre'])
+            ->map(function ($p) {
+                $i = OrdenTermopanelService::interpretarVidrio('', (string) $p->nombre);
+
+                return ['id' => $p->id, 'nombre' => $p->nombre, 'composicion' => $i['composicion'], 'tipo_vidrio' => $i['tipo_vidrio']];
+            })->values();
+
+        return response()->json(['data' => $lista]);
+    }
+
     /** POST /api/ordenes-termopanel — termopanel agregado a mano (no viene de una cotización). */
     public function crear(Request $request): JsonResponse
     {

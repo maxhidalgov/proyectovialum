@@ -177,6 +177,18 @@ class OtExcelImportTest extends NormalizacionTestCase
         $this->assertSame(0, CncPieza::count());
     }
 
+    public function test_la_lista_de_composiciones_sale_de_los_productos_tipo_2(): void
+    {
+        foreach ([['Termopanel 4+10+4', 2], ['Termopanel Empavonado 4+10+4', 2], ['Termopanel 5+10+4', 2], ['Perfil X', 1]] as [$n, $tp]) {
+            DB::table('productos')->insert(['nombre' => $n, 'tipo_producto_id' => $tp]);
+        }
+        $d = app(OrdenTermopanelController::class)->productos()->getData(true)['data'];
+        $this->assertCount(3, $d);
+        $porNombre = collect($d)->keyBy('nombre');
+        $this->assertSame(['4+10+4', 'empavonado'], [$porNombre['Termopanel Empavonado 4+10+4']['composicion'], $porNombre['Termopanel Empavonado 4+10+4']['tipo_vidrio']]);
+        $this->assertSame(['5+10+4', 'claro'], [$porNombre['Termopanel 5+10+4']['composicion'], $porNombre['Termopanel 5+10+4']['tipo_vidrio']]);
+    }
+
     public function test_agregar_a_mano_valida_los_datos(): void
     {
         $this->expectException(\Illuminate\Validation\ValidationException::class);

@@ -203,9 +203,15 @@
             <VCol cols="4"><VTextField v-model.number="nuevo.ancho_mm" type="number" label="Ancho C mm" density="compact" hide-details /></VCol>
             <VCol cols="4"><VTextField v-model.number="nuevo.alto_mm" type="number" label="Alto C mm" density="compact" hide-details /></VCol>
             <VCol cols="4"><VTextField v-model.number="nuevo.cantidad" type="number" label="Cantidad" density="compact" hide-details /></VCol>
-            <VCol cols="12" sm="4"><VTextField v-model="nuevo.composicion" label="Composición" placeholder="4+10+4" density="compact" hide-details /></VCol>
-            <VCol cols="6" sm="4"><VSelect v-model="nuevo.tipo_vidrio" :items="TIPOS" label="Vidrio" density="compact" hide-details /></VCol>
-            <VCol cols="6" sm="4"><VSelect v-model="nuevo.separador" :items="SEPARADORES" label="Color separador" density="compact" hide-details clearable /></VCol>
+            <VCol cols="12" sm="6">
+              <VCombobox
+                v-model="nuevo.producto" :items="productosTermo" item-title="nombre" item-value="nombre" :return-object="false"
+                label="Composición (elige o escribe otra)" placeholder="Termopanel 4+10+4 o 4+12+4" density="compact" hide-details clearable
+                @update:model-value="elegirComposicion"
+              />
+            </VCol>
+            <VCol cols="6" sm="3"><VSelect v-model="nuevo.tipo_vidrio" :items="TIPOS" label="Vidrio" density="compact" hide-details /></VCol>
+            <VCol cols="6" sm="3"><VSelect v-model="nuevo.separador" :items="SEPARADORES" label="Color separador" density="compact" hide-details clearable /></VCol>
             <VCol cols="12"><VTextField v-model="nuevo.observaciones" label="Observaciones" density="compact" hide-details /></VCol>
           </VRow>
           <div v-if="nuevo.ancho_mm > 25 && nuevo.alto_mm > 25" class="text-caption mt-2">Separador: {{ nuevo.ancho_mm - 25 }} × {{ nuevo.alto_mm - 25 }} mm</div>
@@ -308,6 +314,7 @@ const filas = ref([])
 const sinMes = ref([])
 const dlgNuevo = ref(false)
 const nuevo = ref({})
+const productosTermo = ref([])
 const TIPOS = ['claro', 'empavonado', 'semilla', 'laminado', 'low-e', 'control solar']
 const dlgImportar = ref(false)
 const archivoExcel = ref(null)
@@ -451,14 +458,31 @@ async function descargarPdf() {
 }
 
 function abrirNuevo() {
-  nuevo.value = { cliente: '', ventana: '', ancho_mm: null, alto_mm: null, cantidad: 1, composicion: '', tipo_vidrio: 'claro', separador: null, observaciones: '' }
+  nuevo.value = { cliente: '', ventana: '', ancho_mm: null, alto_mm: null, cantidad: 1, producto: null, composicion: '', tipo_vidrio: 'claro', separador: null, observaciones: '' }
   dlgNuevo.value = true
+  if (!productosTermo.value.length) cargarProductos()
+}
+
+async function cargarProductos() {
+  try {
+    productosTermo.value = (await axios.get('/api/ordenes-termopanel/productos')).data.data
+  } catch (e) { /* si falla, se puede escribir la composición a mano */ }
+}
+
+// Elegir un producto del catálogo, o escribir otra composición (ej. 4+12+4, «lam 6+10+4»)
+function elegirComposicion(texto) {
+  const t = (texto ?? '').toString()
+  const prod = productosTermo.value.find(p => p.nombre === t)
+  const m = (prod?.composicion ?? t).match(/(\d{1,2})\s*\+\s*(\d{1,2})\s*\+\s*(\d{1,2})/)
+  nuevo.value.composicion = prod?.composicion ?? (m ? `${m[1]}+${m[2]}+${m[3]}` : '')
+  const low = t.toLowerCase()
+  nuevo.value.tipo_vidrio = prod?.tipo_vidrio ?? (low.includes('empav') ? 'empavonado' : low.includes('semilla') ? 'semilla' : /\blam/.test(low) ? 'laminado' : nuevo.value.tipo_vidrio)
 }
 
 async function crearNuevo() {
   guardando.value = true
   try {
-    const d = { ...nuevo.value }
+    const { producto, ...d } = nuevo.value
     if (!d.composicion) delete d.composicion
     if (!d.separador) delete d.separador
     await axios.post('/api/ordenes-termopanel', d)
