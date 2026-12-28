@@ -9,6 +9,11 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-28 — Operaciones: número de cotización visible en cada fila
+- **Qué se hizo:** cada fila del tablero muestra "#N" junto al cliente; si el nombre viene vacío (o solo con espacios/caracteres invisibles) muestra "(sin nombre)" en naranja, para poder abrir la cotización y corregirla.
+- **Archivos principales:** vuexy-frontend/src/pages/operaciones/index.vue.
+- **Pendiente / ojo con:** consultas a producción no encontraron cotizaciones del tablero sin cliente ni con nombre vacío; la causa de la fila en blanco quedó sin confirmar (hipótesis: nombre con caracteres invisibles).
+
 ## 2026-12-28 — Termopaneles: agregar a mano e importar el historial del Excel (construido en local, NO publicado)
 - **Qué se hizo:** botón «Agregar termopanel» (fila manual con separador = vidrio − 25 mm; entra también a la lista de la CNC) y botón «Importar Excel» que lee el CSV de la hoja `ot` del Excel «OT Termopaneles». Primero «Revisar» (no guarda) y luego «Importar». Se puede repetir con un archivo más nuevo sin duplicar (clave por cliente+ventana+medidas+cantidad+detalle); una pendiente que en el Excel ya se entregó pasa a entregada, lo entregado aquí nunca se revierte; opción de quitar pendientes importadas que ya no están. Las entregadas sin fecha quedan con `anio_historico` y el resumen mensual las suma por año. Probado con el archivo real: 3.781 filas, 5.581 termos; 2023 y 2024 calzan exactamente con la tabla dinámica del Excel (716 y 1.017 termos).
 - **Archivos principales:** `app/Services/OtExcelImportService.php`, `app/Http/Controllers/OrdenTermopanelController.php` (`crear`, `importarExcel`, `resumenMensual`), `app/Services/CncPiezaService.php` (`sincronizarOrden`), migración `2026_12_28_100000_add_anio_historico_to_ordenes_termopanel.php`, `vuexy-frontend/src/pages/produccion/termopaneles.vue`.

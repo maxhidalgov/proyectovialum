@@ -215,7 +215,11 @@
                       <template v-else>
                         <v-tooltip location="top" max-width="340" content-class="op-tooltip">
                           <template #activator="{ props }">
-                            <a v-bind="props" class="cliente-link font-weight-medium" @click.stop="abrirDetalle(item)">{{ item.cliente }}</a>
+                            <a v-bind="props" class="cliente-link font-weight-medium" @click.stop="abrirDetalle(item)">
+                              <span v-if="item.cliente && item.cliente.replace(/[\s\u200B-\u200D\uFEFF]/g, '')">{{ item.cliente }}</span>
+                              <span v-else class="text-warning">(sin nombre)</span>
+                              <span class="text-caption text-medium-emphasis ml-1">#{{ item.id }}</span>
+                            </a>
                           </template>
                           <div class="text-caption">
                             <div class="font-weight-bold">{{ item.cliente }} · Cot. #{{ item.id }}</div>
