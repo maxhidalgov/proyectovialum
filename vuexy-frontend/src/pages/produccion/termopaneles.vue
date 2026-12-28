@@ -52,6 +52,7 @@
         <VSwitch v-model="soloPropios" label="Solo los que fabricamos (DVH)" density="compact" hide-details color="primary" @update:model-value="cargar" />
         <VSpacer />
         <VBtn variant="tonal" prepend-icon="mdi-plus" @click="abrirNuevo">Agregar termopanel</VBtn>
+        <VBtn variant="tonal" prepend-icon="mdi-sync" @click="dlgTraer = true">Traer de una cotización</VBtn>
         <VBtn variant="tonal" prepend-icon="mdi-file-excel-outline" @click="abrirImportar">Importar Excel</VBtn>
         <VBtn variant="text" prepend-icon="mdi-refresh" :loading="cargando" @click="cargar">Actualizar</VBtn>
       </VCardText>
@@ -192,6 +193,24 @@
       </VExpansionPanel>
     </VExpansionPanels>
 
+    <!-- Traer los termopaneles de una cotización (reintento manual) -->
+    <VDialog v-model="dlgTraer" max-width="460">
+      <VCard title="Traer termopaneles de una cotización">
+        <VCardText>
+          <div class="text-body-2 mb-3">
+            Lee los termopaneles de la cotización (Winperfil o ventanas de la app) y los agrega a la lista. Sirve si Winperfil estaba apagado,
+            o para traerlos sin esperar un cambio de estado. Si ya estaban, solo se actualizan las pendientes: no se duplican.
+          </div>
+          <VTextField v-model.number="cotizacionTraer" type="number" label="N° de cotización" density="compact" hide-details @keyup.enter="traerDeCotizacion" />
+        </VCardText>
+        <VCardActions>
+          <VSpacer />
+          <VBtn variant="text" @click="dlgTraer = false">Cancelar</VBtn>
+          <VBtn color="primary" variant="flat" :loading="guardando" :disabled="!cotizacionTraer" @click="traerDeCotizacion">Traer</VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
+
     <!-- Agregar termopanel a mano -->
     <VDialog v-model="dlgNuevo" max-width="560">
       <VCard title="Agregar termopanel">
@@ -312,6 +331,8 @@ const headers = [
 
 const filas = ref([])
 const sinMes = ref([])
+const dlgTraer = ref(false)
+const cotizacionTraer = ref(null)
 const dlgNuevo = ref(false)
 const nuevo = ref({})
 const productosTermo = ref([])
@@ -461,6 +482,24 @@ function abrirNuevo() {
   nuevo.value = { cliente: '', ventana: '', ancho_mm: null, alto_mm: null, cantidad: 1, producto: null, composicion: '', tipo_vidrio: 'claro', separador: null, observaciones: '' }
   dlgNuevo.value = true
   if (!productosTermo.value.length) cargarProductos()
+}
+
+async function traerDeCotizacion() {
+  if (!cotizacionTraer.value) return
+  guardando.value = true
+  try {
+    const { data } = await axios.post(`/api/cotizaciones/${cotizacionTraer.value}/ordenes-termopanel/sincronizar`)
+    const r = data.resumen
+    avisar(`Cotización #${cotizacionTraer.value}: ${r.creadas} nuevas, ${r.actualizadas} actualizadas, ${r.eliminadas} quitadas, ${r.avisos} con aviso.`)
+    if (r.errores?.length) avisar(r.errores.join(' · '), 'warning')
+    dlgTraer.value = false
+    fEstado.value = 'pendiente'
+    await cargar()
+  } catch (e) {
+    avisar(e.response?.data?.message || 'No se pudo traer los termopaneles de esa cotización.', 'error')
+  } finally {
+    guardando.value = false
+  }
 }
 
 async function cargarProductos() {
