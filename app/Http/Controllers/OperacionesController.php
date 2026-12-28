@@ -165,7 +165,7 @@ class OperacionesController extends Controller
 
             $nombre = $esManual
                 ? ($c->nombre_manual ?: 'Proyecto manual')
-                : ($c->cliente?->razon_social ?? trim(($c->cliente?->first_name ?? '') . ' ' . ($c->cliente?->last_name ?? '')));
+                : (($c->cliente?->razon_social ?: null) ?? trim(($c->cliente?->first_name ?? '') . ' ' . ($c->cliente?->last_name ?? '')));
 
             return [
                 'id'                 => $c->id,

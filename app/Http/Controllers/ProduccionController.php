@@ -289,7 +289,7 @@ class ProduccionController extends Controller
         $cots = Cotizacion::with('cliente')->whereIn('id', $ids)->get()->keyBy('id');
         $nombre = function (int $id) use ($cots) {
             $c = $cots->get($id);
-            return $c?->cliente?->razon_social ?? trim(($c?->cliente?->first_name ?? '') . ' ' . ($c?->cliente?->last_name ?? ''));
+            return ($c?->cliente?->razon_social ?: null) ?? trim(($c?->cliente?->first_name ?? '') . ' ' . ($c?->cliente?->last_name ?? ''));
         };
 
         $meses = [];

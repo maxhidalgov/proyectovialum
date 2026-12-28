@@ -9,6 +9,11 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-28 — Operaciones/Producción: clientes persona natural salían sin nombre
+- **Qué se hizo:** el nombre del cliente usaba `razon_social ?? nombre+apellido`; en personas naturales la razón social es texto vacío (no nulo), así que quedaba en blanco (ej. cotización #290, Soledad Rios). Ahora cae a nombre+apellido también cuando viene vacía.
+- **Archivos principales:** app/Http/Controllers/OperacionesController.php, app/Http/Controllers/ProduccionController.php.
+- **Pendiente / ojo con:** mismo patrón existe en BsaleController (líneas 152-153, solo etiquetas de diagnóstico), no se tocó.
+
 ## 2026-12-28 — Termopaneles: carga automática al pasar a «Lista para Corte» y botón «Traer de una cotización»
 - **Qué se hizo:** el disparador automático ahora es la salida de «En Espera de Medidas» (estado de producción de Operaciones) hacia Lista para Corte, En Fabricación, Fabricadas OK o Instalada (antes escuchaba el estado comercial «En Producción», que en el flujo real no se usa). Botón «Traer de una cotización» en la pantalla de termopaneles: trae los termopaneles de una cotización por número (reintento si Winperfil estaba apagado, o sin esperar el cambio de estado); no duplica.
 - **Archivos principales:** `app/Models/Cotizacion.php` (hook `updated`), `vuexy-frontend/src/pages/produccion/termopaneles.vue`, `tests/Unit/Normalizacion/OrdenTermopanelTest.php`.
