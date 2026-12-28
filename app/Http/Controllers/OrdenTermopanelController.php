@@ -40,7 +40,7 @@ class OrdenTermopanelController extends Controller
             $q->whereDate('created_at', '<=', $request->input('hasta'));
         }
 
-        $filas = $q->limit(2000)->get()->map(fn (OrdenTermopanel $o) => $this->formato($o))->values();
+        $filas = $q->limit(6000)->get()->map(fn (OrdenTermopanel $o) => $this->formato($o))->values();
 
         return response()->json([
             'data'    => $filas,
@@ -114,8 +114,9 @@ class OrdenTermopanelController extends Controller
 
         if ($datos['estado'] === 'descartada') {
             try { // la lista de la CNC nunca debe impedir descartar
-                foreach (OrdenTermopanel::whereIn('id', $datos['ids'])->pluck('cotizacion_id')->unique() as $cid) {
-                    app(\App\Services\CncPiezaService::class)->sincronizarCotizacion((int) $cid);
+                $cnc = app(\App\Services\CncPiezaService::class);
+                foreach (OrdenTermopanel::whereIn('id', $datos['ids'])->get() as $o) {
+                    $o->cotizacion_id ? $cnc->sincronizarCotizacion((int) $o->cotizacion_id) : $cnc->sincronizarOrden($o);
                 }
             } catch (\Throwable $e) {
                 Log::warning('CNC: no se pudo actualizar la lista al descartar', ['error' => $e->getMessage()]);
@@ -167,12 +168,94 @@ class OrdenTermopanelController extends Controller
                 $porMes[$k]['filas']++;
             });
 
+        $porAnio = [];
+        OrdenTermopanel::where('estado', 'entregada')->whereNull('entregada_at')->whereNotNull('anio_historico')->get()
+            ->each(function (OrdenTermopanel $o) use (&$porAnio) {
+                $f = $this->formato($o);
+                $a = (int) $o->anio_historico;
+                $porAnio[$a] ??= ['anio' => $a, 'termos' => 0, 'm2' => 0.0, 'ml' => 0.0, 'filas' => 0];
+                $porAnio[$a]['termos'] += (int) $o->cantidad;
+                $porAnio[$a]['m2'] += $f['m2'];
+                $porAnio[$a]['ml'] += $f['ml'];
+                $porAnio[$a]['filas']++;
+            });
+        krsort($porAnio);
+        foreach ($porAnio as &$pa) {
+            $pa['m2'] = round($pa['m2'], 2);
+            $pa['ml'] = round($pa['ml'], 2);
+        }
+        unset($pa);
+
         foreach ($porMes as &$m) {
             $m['m2'] = round($m['m2'], 2);
             $m['ml'] = round($m['ml'], 2);
         }
 
-        return response()->json(['meses' => array_values($porMes)]);
+        return response()->json(['meses' => array_values($porMes), 'sin_mes' => array_values($porAnio)]);
+    }
+
+    /** POST /api/ordenes-termopanel — termopanel agregado a mano (no viene de una cotización). */
+    public function crear(Request $request): JsonResponse
+    {
+        $d = $request->validate([
+            'cliente'       => 'required|string|max:200',
+            'ventana'       => 'nullable|string|max:80',
+            'ancho_mm'      => 'required|integer|min:1|max:10000',
+            'alto_mm'       => 'required|integer|min:1|max:10000',
+            'cantidad'      => 'required|integer|min:1|max:1000',
+            'composicion'   => ['nullable', 'regex:/^\d{1,2}\s*\+\s*\d{1,2}\s*\+\s*\d{1,2}$/'],
+            'tipo_vidrio'   => 'nullable|in:claro,empavonado,semilla,laminado,low-e,control solar',
+            'separador'     => 'nullable|string|max:30',
+            'observaciones' => 'nullable|string|max:1000',
+        ]);
+
+        $ext = $cam = $int = null;
+        $comp = null;
+        if (!empty($d['composicion'])) {
+            preg_match_all('/\d+/', $d['composicion'], $m);
+            [$ext, $cam, $int] = array_map('intval', $m[0]);
+            $comp = "$ext+$cam+$int";
+        }
+        [$sepAncho, $sepAlto] = OrdenTermopanelService::medidaSeparador($d['ancho_mm'], $d['alto_mm']);
+
+        $fila = OrdenTermopanel::create([
+            'cotizacion_id' => null, 'origen' => 'manual', 'clave' => 'man|' . uniqid(), 'cliente' => $d['cliente'],
+            'ventana' => $d['ventana'] ?? null, 'composicion' => $comp, 'esp_ext_mm' => $ext, 'camara_mm' => $cam, 'esp_int_mm' => $int,
+            'tipo_vidrio' => $d['tipo_vidrio'] ?? 'claro', 'ancho_mm' => $d['ancho_mm'], 'alto_mm' => $d['alto_mm'], 'cantidad' => $d['cantidad'],
+            'sep_ancho_mm' => $sepAncho, 'sep_alto_mm' => $sepAlto, 'separador' => $d['separador'] ?? null,
+            'es_propio' => true, 'observaciones' => $d['observaciones'] ?? null, 'estado' => 'pendiente',
+        ]);
+
+        try { // la lista de la CNC nunca debe impedir crear la fila
+            app(\App\Services\CncPiezaService::class)->sincronizarOrden($fila);
+        } catch (\Throwable $e) {
+            Log::warning('CNC: no se pudo actualizar la lista al crear a mano', ['error' => $e->getMessage()]);
+        }
+
+        return response()->json($this->formato($fila->fresh()), 201);
+    }
+
+    /**
+     * POST /api/ordenes-termopanel/importar-excel  (archivo CSV de la hoja «ot», simular=1 para solo revisar)
+     * Se puede repetir con un archivo más nuevo: lo ya importado no se duplica.
+     */
+    public function importarExcel(Request $request, \App\Services\OtExcelImportService $servicio): JsonResponse
+    {
+        $request->validate(['archivo' => 'required|file|max:20480', 'simular' => 'nullable', 'quitar_ausentes' => 'nullable']);
+
+        try {
+            $res = $servicio->importar(
+                $request->file('archivo')->getRealPath(),
+                $request->boolean('simular', true),
+                $request->boolean('quitar_ausentes')
+            );
+        } catch (\Throwable $e) {
+            Log::warning('Importar Excel de termopaneles falló', ['error' => $e->getMessage()]);
+
+            return response()->json(['message' => 'No se pudo leer el archivo: ' . $e->getMessage()], 422);
+        }
+
+        return response()->json($res);
     }
 
     private function formato(OrdenTermopanel $o): array

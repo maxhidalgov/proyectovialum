@@ -9,6 +9,13 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-28 — Termopaneles: agregar a mano e importar el historial del Excel (construido en local, NO publicado)
+- **Qué se hizo:** botón «Agregar termopanel» (fila manual con separador = vidrio − 25 mm; entra también a la lista de la CNC) y botón «Importar Excel» que lee el CSV de la hoja `ot` del Excel «OT Termopaneles». Primero «Revisar» (no guarda) y luego «Importar». Se puede repetir con un archivo más nuevo sin duplicar (clave por cliente+ventana+medidas+cantidad+detalle); una pendiente que en el Excel ya se entregó pasa a entregada, lo entregado aquí nunca se revierte; opción de quitar pendientes importadas que ya no están. Las entregadas sin fecha quedan con `anio_historico` y el resumen mensual las suma por año. Probado con el archivo real: 3.781 filas, 5.581 termos; 2023 y 2024 calzan exactamente con la tabla dinámica del Excel (716 y 1.017 termos).
+- **Archivos principales:** `app/Services/OtExcelImportService.php`, `app/Http/Controllers/OrdenTermopanelController.php` (`crear`, `importarExcel`, `resumenMensual`), `app/Services/CncPiezaService.php` (`sincronizarOrden`), migración `2026_12_28_100000_add_anio_historico_to_ordenes_termopanel.php`, `vuexy-frontend/src/pages/produccion/termopaneles.vue`.
+- **Pendiente / ojo con:** publicar (reconstruir frontend; Railway corre la migración). Plan de corte: el día elegido el Excel pasa a solo lectura, se descarga el CSV final y se importa de nuevo (solo entra lo nuevo); la otra persona que llena el Excel debe pasar a la app ese día. Separadores históricos se guardan tal cual el Excel (TITANIO, BRONCE, MATE). 220 filas omitidas (plantilla vacía, filas «ALUMINIO» sin cantidad y medidas dudosas).
+
+---
+
 ## 2026-12-22 — Factura anulada por NC y error al agregar nota de venta
 - **Qué se hizo:** En Cuentas por Cobrar una factura cuyo monto queda cubierto por NC(s) emitidas que la referencian muestra el chip "Anulada por NC" en vez de "Cobrada" (montos sin cambios). Operaciones: agregar nota de venta sin descripción ya no falla con "Undefined array key nota".
 - **Archivos principales:** app/Http/Controllers/CuentasPorCobrarController.php, vuexy-frontend/src/pages/cuentas-por-cobrar/index.vue, app/Http/Controllers/OperacionesController.php.

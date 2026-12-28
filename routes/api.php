@@ -518,6 +518,8 @@ Route::middleware('auth:api')->group(function () {
     Route::get('/ordenes-termopanel/pdf', [\App\Http\Controllers\OrdenTermopanelController::class, 'pdf']);
     Route::get('/ordenes-termopanel/resumen-mensual', [\App\Http\Controllers\OrdenTermopanelController::class, 'resumenMensual']);
     Route::post('/ordenes-termopanel/estado', [\App\Http\Controllers\OrdenTermopanelController::class, 'cambiarEstado']);
+    Route::post('/ordenes-termopanel', [\App\Http\Controllers\OrdenTermopanelController::class, 'crear']);
+    Route::post('/ordenes-termopanel/importar-excel', [\App\Http\Controllers\OrdenTermopanelController::class, 'importarExcel']);
     Route::patch('/ordenes-termopanel/{id}', [\App\Http\Controllers\OrdenTermopanelController::class, 'actualizar']);
     Route::post('/cotizaciones/{id}/ordenes-termopanel/sincronizar', [\App\Http\Controllers\OrdenTermopanelController::class, 'sincronizar']);
     // CNC de corte de vidrio

@@ -59,16 +59,32 @@ class CncPiezaService
     /**
      * Regenera las piezas que vienen de las órdenes de termopanel de una cotización.
      * Las pendientes se ajustan; las ya exportadas no se tocan; las descartadas a mano no vuelven.
-     * Solo entran los termopanes fabricados por nosotros.
+     * Solo entran los termopaneles fabricados por nosotros.
      */
     public function sincronizarCotizacion(int $cotizacionId): array
     {
+        $ordenes = OrdenTermopanel::where('cotizacion_id', $cotizacionId)
+            ->where('estado', '!=', 'descartada')->where('es_propio', true)->get();
+        $existentes = CncPieza::where('origen', 'termopanel')->where('cotizacion_id', $cotizacionId)->get();
+
+        return $this->aplicarOrdenes($ordenes, $existentes, $cotizacionId);
+    }
+
+    /** Lo mismo para un termopanel agregado a mano (sin cotización). */
+    public function sincronizarOrden(OrdenTermopanel $orden): array
+    {
+        $ordenes = ($orden->estado !== 'descartada' && $orden->es_propio) ? collect([$orden]) : collect();
+        $existentes = CncPieza::where('origen', 'termopanel')->where('orden_termopanel_id', $orden->id)->get();
+
+        return $this->aplicarOrdenes($ordenes, $existentes, $orden->cotizacion_id);
+    }
+
+    private function aplicarOrdenes($ordenes, $existentes, ?int $cotizacionId): array
+    {
         $res = ['creadas' => 0, 'actualizadas' => 0, 'eliminadas' => 0];
 
-        DB::transaction(function () use ($cotizacionId, &$res) {
+        DB::transaction(function () use ($ordenes, $existentes, $cotizacionId, &$res) {
             $deseadas = [];
-            $ordenes = OrdenTermopanel::where('cotizacion_id', $cotizacionId)
-                ->where('estado', '!=', 'descartada')->where('es_propio', true)->get();
             foreach ($ordenes as $o) {
                 foreach (self::gruposDeTermopanel($o) as $g) {
                     $deseadas["t{$o->id}|{$g['sufijo']}"] = $g + [
@@ -78,7 +94,7 @@ class CncPiezaService
                 }
             }
 
-            $existentes = CncPieza::where('origen', 'termopanel')->where('cotizacion_id', $cotizacionId)->get()->keyBy('clave');
+            $existentes = $existentes->keyBy('clave');
             foreach ($deseadas as $clave => $g) {
                 $datos = [
                     'orden_termopanel_id' => $g['orden_termopanel_id'], 'cliente' => $g['cliente'], 'ventana' => $g['ventana'],

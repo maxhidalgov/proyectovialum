@@ -51,6 +51,8 @@
         <VTextField v-model="fHasta" type="date" label="Hasta" density="compact" hide-details clearable style="max-width:170px" @update:model-value="cargar" />
         <VSwitch v-model="soloPropios" label="Solo los que fabricamos (DVH)" density="compact" hide-details color="primary" @update:model-value="cargar" />
         <VSpacer />
+        <VBtn variant="tonal" prepend-icon="mdi-plus" @click="abrirNuevo">Agregar termopanel</VBtn>
+        <VBtn variant="tonal" prepend-icon="mdi-file-excel-outline" @click="abrirImportar">Importar Excel</VBtn>
         <VBtn variant="text" prepend-icon="mdi-refresh" :loading="cargando" @click="cargar">Actualizar</VBtn>
       </VCardText>
     </VCard>
@@ -173,10 +175,87 @@
               </tr>
             </tbody>
           </VTable>
+          <template v-if="sinMes.length">
+            <div class="text-subtitle-2 mt-4 mb-1">Entregados sin fecha (historial del Excel: solo se sabe el año)</div>
+            <VTable density="compact">
+              <thead><tr><th>Año</th><th class="text-right">Termos</th><th class="text-right">m²</th><th class="text-right">ML separador*</th></tr></thead>
+              <tbody>
+                <tr v-for="a in sinMes" :key="a.anio">
+                  <td>{{ a.anio }}</td><td class="text-right">{{ fmt(a.termos, 0) }}</td>
+                  <td class="text-right font-weight-bold">{{ fmt(a.m2, 2) }}</td><td class="text-right">{{ fmt(a.ml, 2) }}</td>
+                </tr>
+              </tbody>
+            </VTable>
+          </template>
           <div class="text-caption text-medium-emphasis mt-2">Cuenta por la fecha en que se marcó «entregado a fabricación». *ML = perímetro del vidrio × cantidad, como en tu Excel.</div>
         </VExpansionPanelText>
       </VExpansionPanel>
     </VExpansionPanels>
+
+    <!-- Agregar termopanel a mano -->
+    <VDialog v-model="dlgNuevo" max-width="560">
+      <VCard title="Agregar termopanel">
+        <VCardText>
+          <div class="text-caption mb-3">Medida del vidrio (C). El separador se calcula solo: vidrio − 25 mm. También entra a la lista de la CNC.</div>
+          <VRow dense>
+            <VCol cols="12" sm="8"><VTextField v-model="nuevo.cliente" label="Cliente" density="compact" hide-details /></VCol>
+            <VCol cols="12" sm="4"><VTextField v-model="nuevo.ventana" label="Ventana (V1…)" density="compact" hide-details /></VCol>
+            <VCol cols="4"><VTextField v-model.number="nuevo.ancho_mm" type="number" label="Ancho C mm" density="compact" hide-details /></VCol>
+            <VCol cols="4"><VTextField v-model.number="nuevo.alto_mm" type="number" label="Alto C mm" density="compact" hide-details /></VCol>
+            <VCol cols="4"><VTextField v-model.number="nuevo.cantidad" type="number" label="Cantidad" density="compact" hide-details /></VCol>
+            <VCol cols="12" sm="4"><VTextField v-model="nuevo.composicion" label="Composición" placeholder="4+10+4" density="compact" hide-details /></VCol>
+            <VCol cols="6" sm="4"><VSelect v-model="nuevo.tipo_vidrio" :items="TIPOS" label="Vidrio" density="compact" hide-details /></VCol>
+            <VCol cols="6" sm="4"><VSelect v-model="nuevo.separador" :items="SEPARADORES" label="Color separador" density="compact" hide-details clearable /></VCol>
+            <VCol cols="12"><VTextField v-model="nuevo.observaciones" label="Observaciones" density="compact" hide-details /></VCol>
+          </VRow>
+          <div v-if="nuevo.ancho_mm > 25 && nuevo.alto_mm > 25" class="text-caption mt-2">Separador: {{ nuevo.ancho_mm - 25 }} × {{ nuevo.alto_mm - 25 }} mm</div>
+        </VCardText>
+        <VCardActions>
+          <VSpacer />
+          <VBtn variant="text" @click="dlgNuevo = false">Cancelar</VBtn>
+          <VBtn color="primary" variant="flat" :loading="guardando" @click="crearNuevo">Agregar</VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
+
+    <!-- Importar el Excel -->
+    <VDialog v-model="dlgImportar" max-width="640">
+      <VCard title="Importar el Excel «OT Termopaneles»">
+        <VCardText>
+          <div class="text-body-2 mb-3">
+            En la planilla abre la hoja <strong>ot</strong> → Archivo → Descargar → Valores separados por comas (.csv) y elígelo aquí.
+            Primero se <strong>revisa</strong> (no se guarda nada). Se puede repetir con un archivo más nuevo: lo ya importado no se duplica.
+          </div>
+          <VFileInput v-model="archivoExcel" accept=".csv,text/csv" label="Archivo .csv" density="compact" prepend-icon="" prepend-inner-icon="mdi-paperclip" hide-details show-size @update:model-value="imp = null" />
+          <VCheckbox v-model="quitarAusentes" density="compact" hide-details color="primary" label="Quitar las pendientes importadas antes que ya no están en el archivo" @update:model-value="imp = null" />
+          <div v-if="imp" class="mt-3">
+            <VAlert :type="imp.simulacion ? 'info' : 'success'" variant="tonal" density="compact" class="mb-2">
+              {{ imp.simulacion ? 'Revisión (no se guardó nada)' : 'Importado' }}:
+              <strong>{{ fmt(imp.nuevas, 0) }}</strong> filas nuevas ({{ fmt(imp.nuevas_resumen.termos, 0) }} termos · {{ fmt(imp.nuevas_resumen.m2) }} m² ·
+              {{ imp.nuevas_resumen.entregadas }} entregadas, {{ imp.nuevas_resumen.pendientes }} pendientes) ·
+              {{ fmt(imp.existentes, 0) }} ya estaban · {{ imp.pasaron_a_entregada }} pasaron a entregada · {{ imp.omitidas }} omitidas
+              <span v-if="imp.ausentes_pendientes"> · {{ imp.ausentes_pendientes }} pendientes importadas ya no están en el archivo{{ imp.ausentes_quitados ? ` (${imp.ausentes_quitados} quitadas)` : '' }}</span>
+            </VAlert>
+            <VTable density="compact">
+              <thead><tr><th>Año (entregadas)</th><th class="text-right">Termos</th><th class="text-right">m²</th></tr></thead>
+              <tbody>
+                <tr v-for="(v, anio) in imp.archivo.por_anio" :key="anio"><td>{{ anio }}</td><td class="text-right">{{ fmt(v.termos, 0) }}</td><td class="text-right">{{ fmt(v.m2, 0) }}</td></tr>
+                <tr class="font-weight-bold"><td>Total del archivo</td><td class="text-right">{{ fmt(imp.archivo.termos, 0) }}</td><td class="text-right">{{ fmt(imp.archivo.m2, 0) }}</td></tr>
+              </tbody>
+            </VTable>
+            <div v-if="Object.keys(imp.motivos_omitidas || {}).length" class="text-caption mt-2">
+              Omitidas: <span v-for="(n, m) in imp.motivos_omitidas" :key="m" class="mr-3">{{ m }}: {{ n }}</span>
+            </div>
+          </div>
+        </VCardText>
+        <VCardActions>
+          <VSpacer />
+          <VBtn variant="text" @click="dlgImportar = false">Cerrar</VBtn>
+          <VBtn variant="tonal" :loading="importando" :disabled="!archivoExcel" @click="importar(true)">Revisar</VBtn>
+          <VBtn color="primary" variant="flat" :loading="importando" :disabled="!imp || !imp.simulacion" @click="importar(false)">Importar</VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
 
     <!-- Entregar a fabricación -->
     <VDialog v-model="dlgEntrega" max-width="420">
@@ -226,6 +305,15 @@ const headers = [
 ]
 
 const filas = ref([])
+const sinMes = ref([])
+const dlgNuevo = ref(false)
+const nuevo = ref({})
+const TIPOS = ['claro', 'empavonado', 'semilla', 'laminado', 'low-e', 'control solar']
+const dlgImportar = ref(false)
+const archivoExcel = ref(null)
+const quitarAusentes = ref(false)
+const importando = ref(false)
+const imp = ref(null)
 const meses = ref([])
 const cargando = ref(false)
 const guardando = ref(false)
@@ -286,6 +374,7 @@ async function cargar() {
     ])
     filas.value = data.data
     meses.value = m.meses
+    sinMes.value = m.sin_mes ?? []
     const visibles = new Set(filas.value.map(f => f.id))
     seleccionados.value = seleccionados.value.filter(id => visibles.has(id))
   } catch (e) {
@@ -358,6 +447,58 @@ async function descargarPdf() {
     avisar('No se pudo generar el PDF.', 'error')
   } finally {
     pdfCargando.value = false
+  }
+}
+
+function abrirNuevo() {
+  nuevo.value = { cliente: '', ventana: '', ancho_mm: null, alto_mm: null, cantidad: 1, composicion: '', tipo_vidrio: 'claro', separador: null, observaciones: '' }
+  dlgNuevo.value = true
+}
+
+async function crearNuevo() {
+  guardando.value = true
+  try {
+    const d = { ...nuevo.value }
+    if (!d.composicion) delete d.composicion
+    if (!d.separador) delete d.separador
+    await axios.post('/api/ordenes-termopanel', d)
+    dlgNuevo.value = false
+    avisar('Termopanel agregado.')
+    fEstado.value = 'pendiente'
+    await cargar()
+  } catch (e) {
+    const errs = e.response?.data?.errors
+    avisar(errs ? Object.values(errs).flat().join(' ') : (e.response?.data?.message || 'No se pudo agregar.'), 'error')
+  } finally {
+    guardando.value = false
+  }
+}
+
+function abrirImportar() {
+  archivoExcel.value = null
+  imp.value = null
+  dlgImportar.value = true
+}
+
+async function importar(simular) {
+  const archivo = Array.isArray(archivoExcel.value) ? archivoExcel.value[0] : archivoExcel.value
+  if (!archivo) return
+  importando.value = true
+  try {
+    const fd = new FormData()
+    fd.append('archivo', archivo)
+    fd.append('simular', simular ? '1' : '0')
+    fd.append('quitar_ausentes', quitarAusentes.value ? '1' : '0')
+    const { data } = await axios.post('/api/ordenes-termopanel/importar-excel', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+    imp.value = data
+    if (!simular) {
+      avisar(`Importadas ${data.nuevas} filas nuevas.`)
+      await cargar()
+    }
+  } catch (e) {
+    avisar(e.response?.data?.message || 'No se pudo importar el archivo.', 'error')
+  } finally {
+    importando.value = false
   }
 }
 
