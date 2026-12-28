@@ -176,6 +176,19 @@ class Cotizacion extends Model
                     'estado_anterior' => $c->getOriginal('estado_produccion'),
                     'fecha'           => now(),
                 ]);
+
+                // Al pasar a «Lista para Corte» (medidas confirmadas), los termopaneles (de Winperfil o de las ventanas de la app)
+                // entran a la orden de trabajo. Si Winperfil no responde NO se frena el cambio de estado: queda en el log
+                // y se reintenta con el botón «Traer de una cotización».
+                if ($c->estado_produccion === 'Lista para Corte') {
+                    try {
+                        app(\App\Services\OrdenTermopanelService::class)->sincronizar($c);
+                    } catch (\Throwable $e) {
+                        \Illuminate\Support\Facades\Log::warning('Órdenes de termopanel: no se pudieron traer al pasar a Lista para Corte', [
+                            'cotizacion' => $c->id, 'error' => $e->getMessage(),
+                        ]);
+                    }
+                }
             }
 
             if ($c->wasChanged('estado_cotizacion_id')) {
@@ -185,18 +198,6 @@ class Cotizacion extends Model
                     'estado_anterior' => optional(EstadoCotizacion::find($c->getOriginal('estado_cotizacion_id')))->nombre,
                     'fecha'           => now(),
                 ]);
-
-                // Al pasar a «En Producción», los termopaneles (de Winperfil o de las ventanas de la app) entran a la orden de trabajo.
-                // Si Winperfil no responde NO se frena el cambio de estado: queda en el log y se reintenta con el botón.
-                if (optional(EstadoCotizacion::find($c->estado_cotizacion_id))->nombre === 'En Producción') {
-                    try {
-                        app(\App\Services\OrdenTermopanelService::class)->sincronizar($c);
-                    } catch (\Throwable $e) {
-                        \Illuminate\Support\Facades\Log::warning('Órdenes de termopanel: no se pudieron traer al pasar a En Producción', [
-                            'cotizacion' => $c->id, 'error' => $e->getMessage(),
-                        ]);
-                    }
-                }
             }
         });
 

@@ -366,13 +366,17 @@ class OrdenTermopanelTest extends NormalizacionTestCase
 
     // ── Al pasar a «En Producción» ───────────────────────────────────────
 
-    public function test_al_pasar_a_en_produccion_los_termopaneles_entran_solos(): void
+    public function test_al_pasar_a_lista_para_corte_los_termopaneles_entran_solos(): void
     {
         $this->winperfilResponde([$this->modelo('V1', 'BLANCO', [['DVH04+10+04CL', 'TERMOPANEL 4+10+4 CLARO', 500, 600, 2]])]);
 
         $c = $this->cotizacion();
         $this->assertSame(0, OrdenTermopanel::count(), 'aprobar no los crea todavía');
+        $c->update(['estado_produccion' => 'En Espera de Medidas']);
+        $this->assertSame(0, OrdenTermopanel::count(), 'esperando medidas tampoco');
         $c->update(['estado_cotizacion_id' => $this->enProduccionId]);
+        $this->assertSame(0, OrdenTermopanel::count(), 'el estado comercial «En Producción» ya no los crea');
+        $c->update(['estado_produccion' => 'Lista para Corte']);
 
         $this->assertSame(1, OrdenTermopanel::count());
         $this->assertSame(2, OrdenTermopanel::first()->cantidad);
@@ -383,9 +387,9 @@ class OrdenTermopanelTest extends NormalizacionTestCase
         Http::swap(new \Illuminate\Http\Client\Factory());
         Http::fake(['*/erp/lismonta*' => Http::response('', 503)]);
 
-        $this->cotizacion()->update(['estado_cotizacion_id' => $this->enProduccionId]);
+        $this->cotizacion()->update(['estado_produccion' => 'Lista para Corte']);
 
-        $this->assertSame($this->enProduccionId, (int) DB::table('cotizaciones')->where('id', $this->cotizacionId)->value('estado_cotizacion_id'));
+        $this->assertSame('Lista para Corte', DB::table('cotizaciones')->where('id', $this->cotizacionId)->value('estado_produccion'));
         $this->assertSame(0, OrdenTermopanel::count());
     }
 
@@ -394,6 +398,7 @@ class OrdenTermopanelTest extends NormalizacionTestCase
         Http::fake();
         $otro = DB::table('estados_cotizacion')->insertGetId(['nombre' => 'Entregada']);
         $this->cotizacion()->update(['estado_cotizacion_id' => $otro]);
+        $this->cotizacion()->update(['estado_produccion' => 'En Fabricación']);
         Http::assertNothingSent();
     }
 
@@ -550,15 +555,15 @@ class OrdenTermopanelTest extends NormalizacionTestCase
         $this->assertSame(['app', 'winperfil'], OrdenTermopanel::orderBy('origen')->pluck('origen')->all());
     }
 
-    public function test_cotizacion_sin_winperfil_pasa_a_en_produccion_aunque_el_calculo_falle(): void
+    public function test_cotizacion_sin_winperfil_pasa_a_lista_para_corte_aunque_el_calculo_falle(): void
     {
         $this->catalogoVidrios();
         DB::table('cotizaciones')->where('id', $this->cotizacionId)->update(['winperfil_numero' => null]);
         $this->ventanaApp($this->pcpVialumReceta);   // el cálculo real no tiene perfiles en este catálogo de prueba → falla
 
-        $this->cotizacion()->update(['estado_cotizacion_id' => $this->enProduccionId]);
+        $this->cotizacion()->update(['estado_produccion' => 'Lista para Corte']);
 
-        $this->assertSame($this->enProduccionId, (int) DB::table('cotizaciones')->where('id', $this->cotizacionId)->value('estado_cotizacion_id'));
+        $this->assertSame('Lista para Corte', DB::table('cotizaciones')->where('id', $this->cotizacionId)->value('estado_produccion'));
         $this->assertSame(0, OrdenTermopanel::count());
     }
 
