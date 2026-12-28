@@ -258,7 +258,7 @@
               {{ imp.simulacion ? 'Revisión (no se guardó nada)' : 'Importado' }}:
               <strong>{{ fmt(imp.nuevas, 0) }}</strong> filas nuevas ({{ fmt(imp.nuevas_resumen.termos, 0) }} termos · {{ fmt(imp.nuevas_resumen.m2) }} m² ·
               {{ imp.nuevas_resumen.entregadas }} entregadas, {{ imp.nuevas_resumen.pendientes }} pendientes) ·
-              {{ fmt(imp.existentes, 0) }} ya estaban · {{ imp.pasaron_a_entregada }} pasaron a entregada · {{ imp.omitidas }} omitidas
+              {{ fmt(imp.existentes, 0) }} ya estaban · {{ imp.pasaron_a_entregada }} pasaron a entregada · <span v-if="imp.composicion_completada">{{ fmt(imp.composicion_completada, 0) }} con composición completada (4+10+4) · </span>{{ imp.omitidas }} omitidas
               <span v-if="imp.ausentes_pendientes"> · {{ imp.ausentes_pendientes }} pendientes importadas ya no están en el archivo{{ imp.ausentes_quitados ? ` (${imp.ausentes_quitados} quitadas)` : '' }}</span>
             </VAlert>
             <VTable density="compact">

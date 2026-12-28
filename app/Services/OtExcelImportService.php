@@ -23,12 +23,12 @@ class OtExcelImportService
         $filas = $this->leer($ruta);
         $res = [
             'filas_archivo' => 0, 'nuevas' => 0, 'existentes' => 0, 'pasaron_a_entregada' => 0,
-            'omitidas' => 0, 'motivos_omitidas' => [], 'ausentes_pendientes' => 0, 'ausentes_quitados' => 0,
+            'omitidas' => 0, 'composicion_completada' => 0, 'motivos_omitidas' => [], 'ausentes_pendientes' => 0, 'ausentes_quitados' => 0,
             'archivo' => ['termos' => 0, 'm2' => 0.0, 'por_anio' => []],
             'nuevas_resumen' => ['termos' => 0, 'm2' => 0.0, 'entregadas' => 0, 'pendientes' => 0],
         ];
 
-        $existentes = OrdenTermopanel::where('origen', self::ORIGEN)->get(['id', 'clave', 'estado'])->keyBy('clave');
+        $existentes = OrdenTermopanel::where('origen', self::ORIGEN)->get(['id', 'clave', 'estado', 'composicion'])->keyBy('clave');
         $vistas = [];
         $contador = [];
         $nuevas = [];
@@ -56,6 +56,15 @@ class OtExcelImportService
             $fila = $existentes[$clave] ?? null;
             if ($fila) {
                 $res['existentes']++;
+                // Completa la composición de filas importadas antes que no la traían (solo si aquí está vacía)
+                if ($fila->composicion === null && $d['composicion'] !== null) {
+                    $res['composicion_completada']++;
+                    if (!$simular) {
+                        OrdenTermopanel::where('id', $fila->id)->whereNull('composicion')->update([
+                            'composicion' => $d['composicion'], 'esp_ext_mm' => $d['esp_ext_mm'], 'camara_mm' => $d['camara_mm'], 'esp_int_mm' => $d['esp_int_mm'],
+                        ]);
+                    }
+                }
                 // En el Excel se entregó después de la última importación: solo si aquí sigue pendiente
                 if ($d['estado'] === 'entregada' && $fila->estado === 'pendiente') {
                     $res['pasaron_a_entregada']++;
@@ -162,6 +171,11 @@ class OtExcelImportService
         if (preg_match('/(\d{1,2})\s*\+\s*(\d{1,2})\s*\+\s*(\d{1,2})/', $detalle . ' ' . $obra, $m)) {
             [$ext, $cam, $int] = [(int) $m[1], (int) $m[2], (int) $m[3]];
             $comp = "$ext+$cam+$int";
+        }
+        // Regla del dueño (2026-12-28): detalle vacío = termopanel 4+10+4. Salvo que la obra indique otro espesor (5, 5mm, laminado…).
+        if ($comp === null && $detalle === '' && !preg_match('/(^|\s)([5-9]|1\d)\s*(mm)?(\s|$)|lamin/i', $obra)) {
+            [$ext, $cam, $int] = [4, 10, 4];
+            $comp = '4+10+4';
         }
         $txt = mb_strtolower($detalle . ' ' . $obra);
         $tipo = str_contains($txt, 'empav') ? 'empavonado' : (str_contains($txt, 'semilla') ? 'semilla' : (preg_match('/\blam/', $txt) ? 'laminado' : 'claro'));

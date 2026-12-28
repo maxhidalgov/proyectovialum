@@ -143,6 +143,37 @@ class OtExcelImportTest extends NormalizacionTestCase
         $this->assertSame(['Cuel EP'], OrdenTermopanel::pluck('cliente')->all());
     }
 
+    public function test_detalle_vacio_es_4_10_4_salvo_que_la_obra_indique_otro_espesor(): void
+    {
+        $this->importar([
+            ',Cliente A,V1,500,600,1,,,475,575,,mate,,TRUE,0,0,2024,',                 // nueva: detalle vacío
+            'Cliente B,4mm,V1,500,601,1,,,475,576,,mate,,TRUE,0,0,2023,',              // antigua con 4mm
+            'Cliente C,5mm,V1,500,602,1,,,475,577,,mate,,TRUE,0,0,2023,',              // antigua con 5mm: no se asume
+            ',Cliente D,V1,500,603,1,,,475,578,EMPAVONADO,mate,,TRUE,0,0,2024,',       // con detalle sin composición: no se asume
+            ',Cliente E,V1,500,604,1,,,475,579,5+10+5,mate,,TRUE,0,0,2024,',
+        ]);
+        $c = OrdenTermopanel::pluck('composicion', 'cliente')->all();
+        $this->assertSame(['Cliente A' => '4+10+4', 'Cliente B' => '4+10+4', 'Cliente C' => null, 'Cliente D' => null, 'Cliente E' => '5+10+5'], $c);
+        $this->assertSame([4, 10, 4], [OrdenTermopanel::where('cliente', 'Cliente A')->value('esp_ext_mm'), OrdenTermopanel::where('cliente', 'Cliente A')->value('camara_mm'), OrdenTermopanel::where('cliente', 'Cliente A')->value('esp_int_mm')]);
+    }
+
+    public function test_al_reimportar_completa_la_composicion_vacia_sin_pisar_las_que_ya_tienen(): void
+    {
+        $this->importar([self::NUEVA_CON_FECHA, self::PENDIENTE]);
+        // simula lo importado antes de la regla: composición vacía en la pendiente, y una editada a mano en la otra
+        OrdenTermopanel::where('cliente', 'Pesa Piquen')->update(['composicion' => null, 'esp_ext_mm' => null, 'camara_mm' => null, 'esp_int_mm' => null]);
+        OrdenTermopanel::where('cliente', 'Cuel EP')->update(['composicion' => '6+12+6']);
+
+        $sim = $this->importar([self::NUEVA_CON_FECHA, self::PENDIENTE], true);
+        $this->assertSame(1, $sim['composicion_completada']);
+        $this->assertNull(OrdenTermopanel::where('cliente', 'Pesa Piquen')->value('composicion'), 'simular no guarda');
+
+        $r = $this->importar([self::NUEVA_CON_FECHA, self::PENDIENTE]);
+        $this->assertSame([0, 1], [$r['nuevas'], $r['composicion_completada']]);
+        $this->assertSame('4+10+4', OrdenTermopanel::where('cliente', 'Pesa Piquen')->value('composicion'));
+        $this->assertSame('6+12+6', OrdenTermopanel::where('cliente', 'Cuel EP')->value('composicion'), 'lo ya definido no se pisa');
+    }
+
     public function test_acepta_archivo_en_windows_1252(): void
     {
         $fila = mb_convert_encoding(',Nuñez Peña,V1,500,600,1,,,475,575,,mate,,TRUE,0,0,2024,', 'Windows-1252', 'UTF-8');
