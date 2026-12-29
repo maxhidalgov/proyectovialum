@@ -14,8 +14,8 @@ class ClienteController extends Controller
      */
     public function index()
     {
-        // Solo mostrar clientes sincronizados de Bsale
-        return Cliente::whereNotNull('bsale_id')
+        // Todos los clientes: los de Bsale y los que solo existen en la app (la tabla los marca "Local")
+        return Cliente::query()
             ->orderBy('razon_social', 'asc')
             ->get();
     }
@@ -31,13 +31,22 @@ class ClienteController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(Request $request, BsaleClientService $bsale)
 {
     $identification = $request->identification;
     if (!empty($identification)) {
         $identification = \App\Support\Rut::validar($identification);
         if ($identification === null) {
             return response()->json(['error' => 'RUT inválido: revisa el número y el dígito verificador (formato 12345678-9).'], 422);
+        }
+    }
+
+    // Mismo RUT ya registrado: no duplicar (tampoco en Bsale)
+    if (!empty($identification)) {
+        $existente = Cliente::where('identification', $identification)->first();
+        if ($existente) {
+            $nombreEx = $existente->razon_social ?: trim($existente->first_name . ' ' . $existente->last_name);
+            return response()->json(['message' => "Ya existe un cliente con el RUT {$identification}: {$nombreEx}."], 422);
         }
     }
 
@@ -57,8 +66,38 @@ class ClienteController extends Controller
         'phone'       => $request->phone,
     ]);
 
+    // Crear también en Bsale (necesita RUT). Si Bsale falla, el cliente queda en la app y se avisa.
+    $aviso = null;
+    if (empty($identification)) {
+        $aviso = 'Guardado solo en la app: sin RUT no se puede registrar en Bsale.';
+    } else {
+        try {
+            $esEmpresa = $request->tipo_cliente === 'empresa';
+            $clienteBsale = $bsale->crearCliente([
+                'firstName'    => $esEmpresa ? '' : trim((string) $request->first_name),
+                'lastName'     => $esEmpresa ? '' : trim((string) $request->last_name),
+                'company'      => $esEmpresa ? trim((string) $request->razon_social) : '',
+                'code'         => $identification,
+                'email'        => $request->email ?? '',
+                'phone'        => $request->phone ?? '',
+                'address'      => $request->address ?? '',
+                'city'         => $request->ciudad ?? '',
+                'municipality' => $request->comuna ?? '',
+                'activity'     => $request->giro ?: ($esEmpresa ? 'Sin giro' : 'Particular'),
+            ]);
+            if (!empty($clienteBsale['id'])) {
+                $cliente->bsale_id = $clienteBsale['id'];
+                $cliente->save();
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('ClienteController@store: no se pudo crear en Bsale', ['cliente_id' => $cliente->id, 'error' => $e->getMessage()]);
+            $aviso = 'Guardado en la app, pero no se pudo crear en Bsale: ' . $e->getMessage();
+        }
+    }
+
     return response()->json([
-        'message' => 'Cliente guardado exitosamente',
+        'message' => $aviso ?? 'Cliente creado y registrado en Bsale.',
+        'en_bsale' => !empty($cliente->bsale_id),
         'cliente' => $cliente,
     ]);
 }

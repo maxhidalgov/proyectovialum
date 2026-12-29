@@ -9,6 +9,11 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-29 — Clientes: el formulario "Nuevo cliente" ahora crea también en Bsale y el listado muestra los locales
+- **Qué se hizo:** `ClienteController::store` solo guardaba en la app (sin `bsale_id`) y el listado mostraba únicamente clientes con `bsale_id`, así que el recién creado no aparecía. Ahora, con RUT, se crea también en Bsale y se guarda su `bsale_id`; sin RUT o si Bsale rechaza, queda como "Local" y se avisa en pantalla. El listado muestra todos (los sin Bsale salen como "Local"). RUT repetido → error claro en vez de duplicar.
+- **Archivos principales:** app/Http/Controllers/ClienteController.php (store, index), vuexy-frontend/src/pages/clientes/index.vue.
+- **Pendiente / ojo con:** el mismo POST /api/clientes lo usa el cotizador (crear cliente rápido): con RUT ahora también crea en Bsale. Si el giro viene vacío se envía "Sin giro" (empresa) o "Particular" (persona) porque Bsale exige `activity`. Clientes locales ya existentes con RUT no se envían a Bsale retroactivamente.
+
 ## 2026-12-29 — CNC: el tipo de vidrio va por vidrio (no por termopanel) y tipos nuevos para vidrios sueltos
 - **Qué se hizo:** un termopanel son siempre 2 vidrios y cada uno toma su tipo según su lado, leído de la referencia de Winperfil (DVH04+10+06LAM → 4 claro + 6 laminado; DVH04SEM+10+06LAM → semilla + laminado; …EMP/SEMILLA/SC/LOWE → un vidrio de ese tipo y el otro claro; 6LAM+10+6LAM → los dos laminados). Filas sin referencia (Excel, a mano) con tipo no claro: ese tipo vale para un solo vidrio (el interior). Vidrios sueltos: nuevos tipos templado, satén y espejo (cada uno con su código). Revisado contra los 31 nombres de vidrio de Winperfil de nov-dic 2026.
 - **Archivos principales:** `app/Services/CncPiezaService.php` (`tiposPorVidrio`, `tipoDeSuelto`, `gruposDeTermopanel`), `app/Models/CncPieza.php` (TIPOS), `tests/Unit/Normalizacion/CncPiezaTest.php`.

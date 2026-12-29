@@ -280,8 +280,8 @@ const guardarCliente = async () => {
   if (!valid) return
   try {
     guardando.value = true
-    await api.post('/api/clientes', nuevoCliente.value)
-    mostrarNotificacion('Cliente creado correctamente.', 'success')
+    const { data } = await api.post('/api/clientes', nuevoCliente.value)
+    mostrarNotificacion(data?.message || 'Cliente creado correctamente.', data?.en_bsale === false ? 'warning' : 'success', data?.en_bsale === false ? 9000 : 5000)
     cerrarDialogCrear()
     await loadClientes()
   } catch (error) {
