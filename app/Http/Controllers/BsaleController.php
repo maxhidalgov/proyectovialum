@@ -523,12 +523,12 @@ class BsaleController extends Controller
         // El monto final no cambia (neto × % del total; el IVA y el pago se calculan igual).
         if ($porcentaje < 100) {
             $pctTxt = rtrim(rtrim(number_format($porcentaje, 2, ',', ''), '0'), ',');
-            $base   = $glosaTxt !== '' ? $glosaTxt : "según cotización #{$cotizacion->id}";
+            $base   = $glosaTxt !== '' ? $glosaTxt : "Según cotización #{$cotizacion->id}";
             $detalles = [[
                 'netUnitValue' => round($totalNeto * $porcentaje / 100, 4),
                 'quantity'     => 1,
                 'taxId'        => '[1]',
-                'comment'      => mb_substr("{$label} {$pctTxt}% — {$base}", 0, 250),
+                'comment'      => mb_substr($base, 0, 250),
                 'discount'     => 0,
             ]];
         }
