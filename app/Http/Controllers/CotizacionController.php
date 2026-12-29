@@ -338,7 +338,9 @@ public function store(Request $request)
             $cotizacion->update([
                 'cliente_id' => $request->cliente_id,
                 'fecha' => $request->fecha,
-                'estado_cotizacion_id' => $request->estado_cotizacion_id,
+                // El estado NO se toca al editar: el cotizador no lo carga y mandaba siempre "1"
+                // (Evaluación), lo que devolvía a Evaluación cotizaciones aprobadas / en producción.
+                // Los cambios de estado van por cambiarEstado().
                 'observaciones' => $request->observaciones,
             ]);
 

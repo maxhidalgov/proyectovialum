@@ -128,7 +128,7 @@
           <v-btn
             icon
             @click="editarCotizacion(item)"
-            :disabled="item.estado?.nombre === 'Aprobada' || esWinperfilSincronizada(item)"
+            :disabled="esWinperfilSincronizada(item)"
             :title="esWinperfilSincronizada(item) ? 'Cotización sincronizada con Winperfil: no se edita desde aquí (usa «Ajustar precio» en el detalle o sincroniza desde Winperfil)' : 'Editar'"
           >
             <v-icon>mdi-pencil</v-icon>
@@ -324,6 +324,13 @@
   const esWinperfil = (item) => !!item.winperfil_numero || !!item.adjunto_winperfil
 
   const editarCotizacion = (item) => {
+    if (['Aprobada', 'En Producción', 'Entregada', 'Facturada'].includes(item.estado?.nombre)) {
+      const ok = window.confirm(
+        `La cotización #${item.id} está «${item.estado.nombre}». Puedes corregirla (ej. dibujo de la ventana), ` +
+        'pero si cambias medidas o precios revisa Operaciones y Facturación.\n\n¿Editar igual?'
+      )
+      if (!ok) return
+    }
     if (item.adjunto_winperfil) {
       router.push(`/cotizaciones/importar-pvc?edit=${item.id}`)
     } else {

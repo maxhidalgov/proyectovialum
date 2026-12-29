@@ -9,6 +9,11 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-29 — Editar cotizaciones aprobadas sin perder el estado
+- **Qué se hizo:** `CotizacionController::update` ya no cambia el estado (el cotizador no lo cargaba y mandaba siempre `1`, devolviendo a Evaluación las cotizaciones aprobadas/en producción). El lápiz de la lista ahora se habilita también para Aprobada, con aviso de confirmación en las aprobadas/en producción/entregadas/facturadas.
+- **Archivos principales:** app/Http/Controllers/CotizacionController.php, vuexy-frontend/src/pages/cotizaciones/index.vue.
+- **Pendiente / ojo con:** editar una cotización aprobada recalcula su total con los precios actuales; si cambian medidas/precios hay que revisar Operaciones y Facturación a mano.
+
 ## 2026-12-29 — Editar ventana: se puede elegir qué hoja corre (izquierda/derecha)
 - **Qué se hizo:** el modal de edición de ventana no tenía el selector de la hoja que corre cuando corre solo 1 (en el de agregar sí). Se agregó "Hoja que corre" (Izquierda/Derecha) para corredera, Andes, AL25 y 98. Es estético: no cambia el precio.
 - **Archivos principales:** vuexy-frontend/src/pages/EditarVentanaModal.vue.
