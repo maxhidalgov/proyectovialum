@@ -156,6 +156,16 @@ class CncPiezaTest extends NormalizacionTestCase
         $this->assertSame(1, CncPieza::count());
     }
 
+    public function test_laminado_suma_sus_dos_laminas(): void
+    {
+        $this->assertSame(6, CncPiezaService::espesorDeTexto('LAMINADO DE SEGURIDAD 3+3 CLARO'));
+        $this->assertSame(8, CncPiezaService::espesorDeTexto('LAMINADO DE SEGURIDAD 4+4 CLARO'));
+        $this->assertSame(10, CncPiezaService::espesorDeTexto('LAMINADO DE SEGURIDAD 5+5 CLARO'));
+        $this->assertSame(10, CncPiezaService::espesorDeTexto('LAM10CL'));
+        $this->assertSame(10, CncPiezaService::espesorDeTexto('CRISTAL TEMPLADO LAMINAD 10 MM CLARO'));
+        $this->assertSame(4, CncPiezaService::espesorDeTexto('Vidrio 4mm'));
+    }
+
     public function test_espesor_se_lee_de_la_referencia_o_la_descripcion(): void
     {
         $this->assertSame(5, CncPiezaService::espesorDeTexto('CR05CL'));

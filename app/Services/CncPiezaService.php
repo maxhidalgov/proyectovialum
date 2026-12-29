@@ -28,6 +28,10 @@ class CncPiezaService
     /** Espesor en mm que aparece en un texto («Vidrio 5mm», «CR05CL», «LAM06CL»). */
     public static function espesorDeTexto(string $texto): ?int
     {
+        // Laminado «3+3», «4+4», «5+5»: el espesor es la suma (6, 8 y 10 mm).
+        if (stripos($texto, 'LAMINAD') !== false && preg_match('/(?<!\d)(\d{1,2})\s*\+\s*(\d{1,2})(?!\s*\+|\d)/', $texto, $m) && $m[1] === $m[2]) {
+            return (int) $m[1] * 2;
+        }
         if (preg_match('/(\d{1,2})\s*mm/i', $texto, $m)) {
             return (int) $m[1];
         }
