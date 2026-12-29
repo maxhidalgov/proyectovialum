@@ -94,6 +94,31 @@ public function ventasMensuales(Request $request)
         $offset += $limit;
     } while (count($items) === $limit);
 
+    // Notas de venta (ventas cobradas sin documento SII todavía): cuentan por su monto
+    // completo, igual que en el EERR. Se borran al emitir el documento real (sin doble conteo).
+    $notasVenta = \DB::table('ingresos_manuales as im')
+        ->leftJoin('cotizaciones as c', 'c.id', '=', 'im.cotizacion_id')
+        ->leftJoin('clientes as cl', 'cl.id', '=', 'c.cliente_id')
+        ->where('im.categoria', 'Nota de venta')
+        ->whereBetween('im.fecha', [
+            Carbon::create($anio, $mes, 1)->startOfMonth()->toDateString(),
+            Carbon::create($anio, $mes, 1)->endOfMonth()->toDateString(),
+        ])
+        ->get(['im.fecha', 'im.monto', 'c.cliente_id', 'cl.razon_social', 'cl.first_name', 'cl.last_name']);
+
+    foreach ($notasVenta as $nv) {
+        $claveCliente = 'nv_' . ($nv->cliente_id ?? 'sin');
+        $nombreNv = trim($nv->razon_social ?: trim(($nv->first_name ?? '') . ' ' . ($nv->last_name ?? ''))) ?: 'Nota de venta';
+        if (!isset($ventasPorCliente[$claveCliente])) {
+            $ventasPorCliente[$claveCliente] = ['cliente_id' => $claveCliente, 'cliente' => $nombreNv, 'cantidad' => 0, 'total' => 0];
+        }
+        $ventasPorCliente[$claveCliente]['cantidad'] += 1;
+        $ventasPorCliente[$claveCliente]['total'] += (float) $nv->monto;
+        $fechaNv = Carbon::parse($nv->fecha)->toDateString();
+        $porDia[$fechaNv] = ($porDia[$fechaNv] ?? 0) + (float) $nv->monto;
+    }
+
+    $porDia = $porDia->sortKeys();
     return response()->json([
         'clientes' => array_values($ventasPorCliente),
         'total_mes' => round(array_sum(array_column($ventasPorCliente, 'total'))),
