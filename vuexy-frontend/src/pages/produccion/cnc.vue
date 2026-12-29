@@ -64,6 +64,7 @@
         <template #item.cantidad="{ item }"><VChip size="small" label color="primary" variant="tonal">{{ item.cantidad }}</VChip></template>
         <template #item.espesor_mm="{ item }">
           <span v-if="item.espesor_mm">{{ item.espesor_mm }} mm</span><span v-else class="text-error">—</span>
+          <VChip v-if="item.tipo_vidrio && item.tipo_vidrio !== 'claro'" size="x-small" label color="warning" variant="flat" class="ml-1 text-uppercase">{{ item.tipo_vidrio }}</VChip>
           <VChip v-if="item.codigo_material !== null && item.codigo_material !== undefined" size="x-small" label variant="tonal" class="ml-1">cód. {{ item.codigo_material }}</VChip>
         </template>
         <template #item.m2="{ item }">{{ fmt(item.m2, 2) }}</template>
@@ -100,7 +101,8 @@
             <VCol cols="6" sm="4"><VTextField v-model.number="form.alto_mm" type="number" label="Alto mm (Y)" density="compact" hide-details /></VCol>
             <VCol cols="6" sm="4"><VTextField v-model.number="form.cantidad" type="number" label="Cantidad" density="compact" hide-details /></VCol>
             <VCol cols="6" sm="4"><VTextField v-model.number="form.espesor_mm" type="number" label="Espesor mm" density="compact" hide-details /></VCol>
-            <VCol cols="12" sm="8"><VTextField v-model="form.nota" label="Nota" density="compact" hide-details /></VCol>
+            <VCol cols="6" sm="8"><VSelect v-model="form.tipo_vidrio" :items="tipos" label="Tipo de vidrio" density="compact" hide-details /></VCol>
+            <VCol cols="12"><VTextField v-model="form.nota" label="Nota" density="compact" hide-details /></VCol>
           </VRow>
         </VCardText>
         <VCardActions>
@@ -127,17 +129,18 @@
     </VDialog>
 
     <!-- Códigos de material -->
-    <VDialog v-model="dlgMateriales" max-width="420">
+    <VDialog v-model="dlgMateriales" max-width="560">
       <VCard title="Código de material de la CNC">
         <VCardText>
-          <div class="mb-3 text-body-2">El «MATERIAL CODE» que lee la máquina para cada espesor. Los espesores sin código no se exportan.</div>
-          <div v-for="m in materiales" :key="m.espesor_mm" class="d-flex align-center mb-2" style="gap:12px">
-            <div style="width:80px">{{ m.espesor_mm }} mm</div>
+          <div class="mb-3 text-body-2">El «MATERIAL CODE» que lee la máquina para cada espesor y tipo de vidrio (empavonado, semilla, laminado… llevan el suyo). Lo que no tenga código no se exporta.</div>
+          <div v-for="m in materiales" :key="`${m.espesor_mm}|${m.tipo_vidrio}`" class="d-flex align-center mb-2" style="gap:12px">
+            <div style="width:150px">{{ m.espesor_mm }} mm <VChip size="x-small" label variant="tonal" class="ml-1 text-uppercase">{{ m.tipo_vidrio }}</VChip></div>
             <VTextField v-model.number="m.codigo" type="number" density="compact" hide-details label="Código" style="max-width:120px" />
-            <VBtn size="small" variant="tonal" @click="guardarMaterial(m)">Guardar</VBtn>
+            <VBtn size="small" variant="tonal" :disabled="m.codigo === null || m.codigo === ''" @click="guardarMaterial(m)">Guardar</VBtn>
           </div>
-          <div class="d-flex align-center" style="gap:12px">
+          <div class="d-flex align-center flex-wrap" style="gap:12px">
             <VTextField v-model.number="nuevoMat.espesor_mm" type="number" density="compact" hide-details label="Nuevo espesor mm" style="max-width:150px" />
+            <VSelect v-model="nuevoMat.tipo_vidrio" :items="tipos" density="compact" hide-details label="Tipo" style="max-width:150px" />
             <VTextField v-model.number="nuevoMat.codigo" type="number" density="compact" hide-details label="Código" style="max-width:110px" />
             <VBtn size="small" variant="tonal" :disabled="!nuevoMat.espesor_mm || nuevoMat.codigo === null || nuevoMat.codigo === ''" @click="guardarMaterial(nuevoMat, true)">Agregar</VBtn>
           </div>
@@ -188,7 +191,8 @@ const dlgTraer = ref(false)
 const dlgMateriales = ref(false)
 const cotizacionTraer = ref(null)
 const form = ref({})
-const nuevoMat = ref({ espesor_mm: null, codigo: null })
+const tipos = ref(['claro', 'empavonado', 'semilla', 'laminado', 'low-e', 'control solar'])
+const nuevoMat = ref({ espesor_mm: null, tipo_vidrio: 'claro', codigo: null })
 const snack = ref({ show: false, text: '', color: 'success' })
 
 const avisar = (text, color = 'success') => { snack.value = { show: true, text, color } }
@@ -214,6 +218,7 @@ async function cargar() {
     const { data } = await axios.get('/api/cnc-piezas', { params: { estado } })
     filas.value = data.data
     materiales.value = data.materiales
+    if (data.tipos?.length) tipos.value = data.tipos
     const visibles = new Set(filas.value.map(f => f.id))
     seleccionados.value = seleccionados.value.filter(id => visibles.has(id))
   } catch (e) {
@@ -224,11 +229,11 @@ async function cargar() {
 }
 
 function abrirNueva() {
-  form.value = { cliente: '', ventana: '', ancho_mm: null, alto_mm: null, cantidad: 1, espesor_mm: 4, nota: '' }
+  form.value = { cliente: '', ventana: '', ancho_mm: null, alto_mm: null, cantidad: 1, espesor_mm: 4, tipo_vidrio: 'claro', nota: '' }
   dlgPieza.value = true
 }
 function abrirEditar(item) {
-  form.value = { id: item.id, cliente: item.cliente, ventana: item.ventana, ancho_mm: item.ancho_mm, alto_mm: item.alto_mm, cantidad: item.cantidad, espesor_mm: item.espesor_mm, nota: item.nota }
+  form.value = { id: item.id, cliente: item.cliente, ventana: item.ventana, ancho_mm: item.ancho_mm, alto_mm: item.alto_mm, cantidad: item.cantidad, espesor_mm: item.espesor_mm, tipo_vidrio: item.tipo_vidrio || 'claro', nota: item.nota }
   dlgPieza.value = true
 }
 async function guardarPieza() {
@@ -313,9 +318,9 @@ async function exportar(formato) {
 
 async function guardarMaterial(m, nuevo = false) {
   try {
-    await axios.put(`/api/cnc-materiales/${m.espesor_mm}`, { codigo: m.codigo })
+    await axios.put(`/api/cnc-materiales/${m.espesor_mm}`, { codigo: m.codigo, tipo_vidrio: m.tipo_vidrio || 'claro' })
     avisar('Código guardado.')
-    if (nuevo) nuevoMat.value = { espesor_mm: null, codigo: null }
+    if (nuevo) nuevoMat.value = { espesor_mm: null, tipo_vidrio: 'claro', codigo: null }
     await cargar()
   } catch (e) {
     avisar(e.response?.data?.message || 'No se pudo guardar el código.', 'error')

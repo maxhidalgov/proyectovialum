@@ -26,23 +26,43 @@ class CncPiezaController extends Controller
         if ($request->filled('cotizacion_id')) {
             $q->where('cotizacion_id', $request->integer('cotizacion_id'));
         }
-        $codigos = DB::table('cnc_materiales')->pluck('codigo', 'espesor_mm');
+        $codigos = CncPiezaService::codigosDeMaterial();
 
         $filas = $q->limit(3000)->get()->map(function (CncPieza $p) use ($codigos) {
-            $codigo = $p->espesor_mm ? ($codigos[$p->espesor_mm] ?? null) : null;
+            $codigo = CncPiezaService::codigoDe($codigos, $p);
 
             return $p->toArray() + [
                 'codigo_material' => $codigo,
                 'm2'              => round(($p->ancho_mm / 1000) * ($p->alto_mm / 1000) * $p->cantidad, 4),
-                'revisar'         => $codigo === null ? ['Sin código de material para este espesor: no se exporta'] : [],
+                'revisar'         => $codigo === null ? [$p->tipo_vidrio && $p->tipo_vidrio !== 'claro'
+                    ? "Sin código de material para vidrio {$p->tipo_vidrio} de {$p->espesor_mm} mm: no se exporta (defínelo en «Códigos de material»)"
+                    : 'Sin código de material para este espesor: no se exporta'] : [],
             ];
         })->values();
 
         return response()->json([
             'data'      => $filas,
-            'materiales' => DB::table('cnc_materiales')->orderBy('espesor_mm')->get(),
+            'materiales' => $this->materiales($filas),
+            'tipos'     => CncPieza::TIPOS,
             'totales'   => ['filas' => $filas->count(), 'vidrios' => (int) $filas->sum('cantidad'), 'm2' => round($filas->sum('m2'), 3)],
         ]);
+    }
+
+    /** Códigos definidos + las combinaciones espesor/tipo que hay en la lista y aún no tienen código (para completarlas). */
+    private function materiales($filas): array
+    {
+        $r = [];
+        foreach (DB::table('cnc_materiales')->orderBy('espesor_mm')->get() as $m) {
+            $r[$m->espesor_mm . '|' . $m->tipo_vidrio] = ['espesor_mm' => (int) $m->espesor_mm, 'tipo_vidrio' => $m->tipo_vidrio, 'codigo' => (int) $m->codigo];
+        }
+        foreach ($filas as $f) {
+            if ($f['espesor_mm'] && !isset($r[$f['espesor_mm'] . '|' . $f['tipo_vidrio']])) {
+                $r[$f['espesor_mm'] . '|' . $f['tipo_vidrio']] = ['espesor_mm' => (int) $f['espesor_mm'], 'tipo_vidrio' => $f['tipo_vidrio'], 'codigo' => null];
+            }
+        }
+        usort($r, fn ($a, $b) => [$a['espesor_mm'], $a['tipo_vidrio']] <=> [$b['espesor_mm'], $b['tipo_vidrio']]);
+
+        return array_values($r);
     }
 
     /** POST /api/cnc-piezas — pieza manual. */
@@ -55,6 +75,7 @@ class CncPiezaController extends Controller
             'alto_mm'    => 'required|integer|min:1|max:10000',
             'cantidad'   => 'required|integer|min:1|max:1000',
             'espesor_mm' => 'required|integer|min:1|max:30',
+            'tipo_vidrio' => 'nullable|in:' . implode(',', CncPieza::TIPOS),
             'nota'       => 'nullable|string|max:255',
         ]);
         $p = CncPieza::create($d + ['origen' => 'manual', 'estado' => 'pendiente']);
@@ -72,6 +93,7 @@ class CncPiezaController extends Controller
             'alto_mm'    => 'sometimes|integer|min:1|max:10000',
             'cantidad'   => 'sometimes|integer|min:1|max:1000',
             'espesor_mm' => 'sometimes|integer|min:1|max:30',
+            'tipo_vidrio' => 'sometimes|in:' . implode(',', CncPieza::TIPOS),
             'nota'       => 'nullable|string|max:255',
         ]);
         $p = CncPieza::findOrFail($id);
@@ -147,12 +169,13 @@ class CncPiezaController extends Controller
         ]);
     }
 
-    /** PUT /api/cnc-materiales/{espesor} { codigo } — define el código de la CNC para un espesor. */
+    /** PUT /api/cnc-materiales/{espesor} { codigo, tipo_vidrio? } — define el código de la CNC para un espesor y tipo de vidrio. */
     public function guardarMaterial(Request $request, int $espesor): JsonResponse
     {
-        $d = $request->validate(['codigo' => 'required|integer|min:0|max:999']);
-        DB::table('cnc_materiales')->updateOrInsert(['espesor_mm' => $espesor], ['codigo' => $d['codigo'], 'updated_at' => now(), 'created_at' => now()]);
+        $d = $request->validate(['codigo' => 'required|integer|min:0|max:999', 'tipo_vidrio' => 'nullable|in:' . implode(',', CncPieza::TIPOS)]);
+        $tipo = $d['tipo_vidrio'] ?? 'claro';
+        DB::table('cnc_materiales')->updateOrInsert(['espesor_mm' => $espesor, 'tipo_vidrio' => $tipo], ['codigo' => $d['codigo'], 'updated_at' => now(), 'created_at' => now()]);
 
-        return response()->json(['espesor_mm' => $espesor, 'codigo' => $d['codigo']]);
+        return response()->json(['espesor_mm' => $espesor, 'tipo_vidrio' => $tipo, 'codigo' => $d['codigo']]);
     }
 }

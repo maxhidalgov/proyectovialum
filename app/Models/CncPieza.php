@@ -9,9 +9,12 @@ class CncPieza extends Model
 {
     protected $table = 'cnc_piezas';
 
+    /** Tipos de vidrio que la CNC trata con código de material aparte. */
+    public const TIPOS = ['claro', 'empavonado', 'semilla', 'laminado', 'low-e', 'control solar'];
+
     protected $fillable = [
         'origen', 'orden_termopanel_id', 'cotizacion_id', 'clave', 'cliente', 'ventana',
-        'ancho_mm', 'alto_mm', 'cantidad', 'espesor_mm', 'nota',
+        'ancho_mm', 'alto_mm', 'cantidad', 'espesor_mm', 'tipo_vidrio', 'nota',
         'estado', 'exportada_at', 'exportada_por',
     ];
 

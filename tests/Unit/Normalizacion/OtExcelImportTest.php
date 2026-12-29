@@ -24,6 +24,7 @@ class OtExcelImportTest extends NormalizacionTestCase
         }
         (include base_path('database/migrations/2026_12_22_100000_create_ordenes_termopanel_table.php'))->up();
         (include base_path('database/migrations/2026_12_23_100000_create_cnc_piezas_tables.php'))->up();
+        (include base_path('database/migrations/2026_12_29_110000_add_tipo_vidrio_to_cnc_tables.php'))->up();
         (include base_path('database/migrations/2026_12_28_100000_add_anio_historico_to_ordenes_termopanel.php'))->up();
         $this->archivo = tempnam(sys_get_temp_dir(), 'ot') . '.csv';
     }

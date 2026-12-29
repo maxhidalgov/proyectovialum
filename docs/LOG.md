@@ -9,6 +9,11 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-29 — CNC: código de material por espesor y tipo de vidrio (empavonado, semilla, laminado…)
+- **Qué se hizo:** los vidrios empavonados/semilla/laminado/low-e/control solar ya no se mezclan con el claro del mismo espesor: cada combinación espesor + tipo tiene su propio código de material. Sin código no se exporta (así no se corta un empavonado como claro). La pieza muestra su tipo, se edita con el lápiz, y «Códigos de material» lista también las combinaciones que están en la lista sin código. Los vidrios sueltos de una cotización toman el tipo de su referencia/descripción.
+- **Archivos principales:** `database/migrations/2026_12_29_110000_add_tipo_vidrio_to_cnc_tables.php` (probada en MySQL, idempotente; los códigos 4→2 y 5→4 quedan como «claro»), `app/Services/CncPiezaService.php`, `app/Http/Controllers/CncPiezaController.php`, `vuexy-frontend/src/pages/produccion/cnc.vue`, `tests/Unit/Normalizacion/CncPiezaTest.php`.
+- **Pendiente / ojo con:** el dueño aún no tiene el código de la máquina para empavonado (se carga en «Códigos de material»). Falta revisar cómo trae Winperfil el empavonado (¿diccionario Winperfil ↔ producto de la app?). Si se cambia el tipo de una pieza de termopanel y luego se reenvía a corte, vuelve al tipo de su orden. Los termopaneles del Excel sin composición (detalle EMPAVONADO…) no se envían a corte hasta completarla.
+
 ## 2026-12-29 — Marca "Venta sin IVA" en cotizaciones
 - **Qué se hizo:** nueva columna `cotizaciones.sin_iva`. Con ella el total del tablero de Operaciones es neto × 1,00 (lo que realmente paga el cliente) en vez de × 1,19, así el abono/nota de venta cuadra y la deuda queda en $0. Se marca desde el modal de importación de Winperfil (casilla) o en el detalle del proyecto en Operaciones; la fila muestra el chip "s/IVA". "Ajustar precio" y el bruto del modal respetan la marca.
 - **Archivos principales:** database/migrations/2026_12_29_100000_add_sin_iva_to_cotizaciones.php, app/Models/Cotizacion.php (`factorIva()`), OperacionesController, CotizacionController, vuexy-frontend pages operaciones y winperfil.

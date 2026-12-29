@@ -45,14 +45,15 @@ class CncPiezaService
         $ext = $o->esp_ext_mm ? (int) $o->esp_ext_mm : null;
         $int = $o->esp_int_mm ? (int) $o->esp_int_mm : null;
         $nota = in_array($o->tipo_vidrio, ['empavonado', 'semilla'], true) ? strtoupper($o->tipo_vidrio) : null;
+        $tipo = in_array($o->tipo_vidrio, CncPieza::TIPOS, true) ? $o->tipo_vidrio : 'claro';
 
         if ($ext === $int) {
-            return [['espesor_mm' => $ext, 'cantidad' => $cant * 2, 'nota' => $nota, 'sufijo' => (string) $ext]];
+            return [['espesor_mm' => $ext, 'cantidad' => $cant * 2, 'nota' => $nota, 'tipo' => $tipo, 'sufijo' => (string) $ext]];
         }
 
         return [
-            ['espesor_mm' => $ext, 'cantidad' => $cant, 'nota' => $nota, 'sufijo' => "e$ext"],
-            ['espesor_mm' => $int, 'cantidad' => $cant, 'nota' => $nota, 'sufijo' => "i$int"],
+            ['espesor_mm' => $ext, 'cantidad' => $cant, 'nota' => $nota, 'tipo' => $tipo, 'sufijo' => "e$ext"],
+            ['espesor_mm' => $int, 'cantidad' => $cant, 'nota' => $nota, 'tipo' => $tipo, 'sufijo' => "i$int"],
         ];
     }
 
@@ -99,7 +100,7 @@ class CncPiezaService
                 $datos = [
                     'orden_termopanel_id' => $g['orden_termopanel_id'], 'cliente' => $g['cliente'], 'ventana' => $g['ventana'],
                     'ancho_mm' => $g['ancho_mm'], 'alto_mm' => $g['alto_mm'], 'cantidad' => $g['cantidad'],
-                    'espesor_mm' => $g['espesor_mm'],
+                    'espesor_mm' => $g['espesor_mm'], 'tipo_vidrio' => $g['tipo'],
                 ];
                 $fila = $existentes[$clave] ?? null;
                 if (!$fila) {
@@ -160,7 +161,8 @@ class CncPiezaService
                     }
                     $esp = self::espesorDeTexto($ref) ?? self::espesorDeTexto($desc);
                     $cant = max(1, (int) ($d['TotalUnidades'] ?? $d['Cantidad'] ?? 1));
-                    $this->sumar($grupos, $ventana, $ref, $ancho, $alto, $cant, $esp, $desc);
+                    $this->sumar($grupos, $ventana, $ref, $ancho, $alto, $cant, $esp, $desc,
+                        OrdenTermopanelService::interpretarVidrio($ref, $desc)['tipo_vidrio']);
                 }
             }
         } else {
@@ -187,7 +189,8 @@ class CncPiezaService
                         continue;
                     }
                     $nombre = (string) $pcp?->producto?->nombre;
-                    $this->sumar($grupos, $etq, 'P' . ($pcp->id ?? 0), $ancho, $alto, (int) $p['cantidad'], self::espesorDeTexto($nombre), $nombre);
+                    $this->sumar($grupos, $etq, 'P' . ($pcp->id ?? 0), $ancho, $alto, (int) $p['cantidad'], self::espesorDeTexto($nombre), $nombre,
+                        OrdenTermopanelService::interpretarVidrio('', $nombre)['tipo_vidrio']);
                 }
             }
         }
@@ -202,7 +205,7 @@ class CncPiezaService
             CncPieza::create([
                 'origen' => 'cotizacion', 'cotizacion_id' => $cotizacion->id, 'clave' => $clave, 'cliente' => $cliente,
                 'ventana' => $g['ventana'], 'ancho_mm' => $g['ancho_mm'], 'alto_mm' => $g['alto_mm'], 'cantidad' => $g['cantidad'],
-                'espesor_mm' => $g['espesor_mm'], 'nota' => null, 'estado' => 'pendiente',
+                'espesor_mm' => $g['espesor_mm'], 'tipo_vidrio' => $g['tipo'], 'nota' => null, 'estado' => 'pendiente',
             ]);
             $res['creadas']++;
             if (!$g['espesor_mm']) {
@@ -213,13 +216,13 @@ class CncPiezaService
         return $res;
     }
 
-    private function sumar(array &$grupos, string $ventana, string $ref, int $ancho, int $alto, int $cant, ?int $esp, string $desc): void
+    private function sumar(array &$grupos, string $ventana, string $ref, int $ancho, int $alto, int $cant, ?int $esp, string $desc, string $tipo = 'claro'): void
     {
         $k = "$ventana|$ref|{$ancho}x{$alto}";
         if (isset($grupos[$k])) {
             $grupos[$k]['cantidad'] += $cant;
         } else {
-            $grupos[$k] = ['ventana' => $ventana, 'ancho_mm' => $ancho, 'alto_mm' => $alto, 'cantidad' => $cant, 'espesor_mm' => $esp, 'desc' => $desc];
+            $grupos[$k] = ['ventana' => $ventana, 'ancho_mm' => $ancho, 'alto_mm' => $alto, 'cantidad' => $cant, 'espesor_mm' => $esp, 'desc' => $desc, 'tipo' => $tipo];
         }
     }
 
@@ -231,15 +234,15 @@ class CncPiezaService
      */
     public function filasParaArchivo(array $ids): array
     {
-        $codigos = DB::table('cnc_materiales')->pluck('codigo', 'espesor_mm');
+        $codigos = self::codigosDeMaterial();
         $piezas = CncPieza::whereIn('id', $ids)->where('estado', '!=', 'descartada')
-            ->orderBy('espesor_mm')->orderBy('cliente')->orderBy('ventana')->orderBy('id')->get();
+            ->orderBy('espesor_mm')->orderBy('tipo_vidrio')->orderBy('cliente')->orderBy('ventana')->orderBy('id')->get();
 
         $filas = [self::CABECERA];
         $omitidas = [];
         $usadas = collect();
         foreach ($piezas as $p) {
-            $codigo = $p->espesor_mm ? ($codigos[$p->espesor_mm] ?? null) : null;
+            $codigo = self::codigoDe($codigos, $p);
             if ($codigo === null) {
                 $omitidas[] = $p;
                 continue;
@@ -250,6 +253,22 @@ class CncPiezaService
         }
 
         return ['filas' => $filas, 'omitidas' => $omitidas, 'piezas' => $usadas];
+    }
+
+    /** Códigos de material de la CNC, por «espesor|tipo» (cada tipo de vidrio tiene el suyo; sin código no se exporta). */
+    public static function codigosDeMaterial(): array
+    {
+        $r = [];
+        foreach (DB::table('cnc_materiales')->get() as $m) {
+            $r[$m->espesor_mm . '|' . ($m->tipo_vidrio ?: 'claro')] = (int) $m->codigo;
+        }
+
+        return $r;
+    }
+
+    public static function codigoDe(array $codigos, CncPieza $p): ?int
+    {
+        return $p->espesor_mm ? ($codigos[$p->espesor_mm . '|' . ($p->tipo_vidrio ?: 'claro')] ?? null) : null;
     }
 
     public function xls(array $filas): string

@@ -35,6 +35,7 @@ class CncPiezaTest extends NormalizacionTestCase
         }
         (include base_path('database/migrations/2026_12_22_100000_create_ordenes_termopanel_table.php'))->up();
         (include base_path('database/migrations/2026_12_23_100000_create_cnc_piezas_tables.php'))->up();
+        (include base_path('database/migrations/2026_12_29_110000_add_tipo_vidrio_to_cnc_tables.php'))->up();
         $cliente = DB::table('clientes')->insertGetId(['razon_social' => 'Cliente de Prueba SpA']);
         $this->cotizacionId = DB::table('cotizaciones')->insertGetId([
             'cliente_id' => $cliente, 'winperfil_numero' => '900', 'winperfil_serie' => 'A', 'winperfil_presupuesto' => '800', 'winperfil_oferta' => 1,
@@ -230,5 +231,32 @@ class CncPiezaTest extends NormalizacionTestCase
 
         $c->enviarACorte(Request::create('/x', 'POST', ['ids' => $ids]), app(CncPiezaService::class)); // repetir no duplica
         $this->assertSame(1, CncPieza::count());
+    }
+
+    public function test_el_empavonado_va_aparte_con_su_codigo_y_sin_codigo_no_se_exporta(): void
+    {
+        $this->orden(['ventana' => 'V1', 'cantidad' => 2]);
+        $this->orden(['ventana' => 'V6', 'cantidad' => 1, 'tipo_vidrio' => 'empavonado', 'ancho_mm' => 402, 'alto_mm' => 402]);
+        $this->sync();
+
+        $this->assertSame('claro', CncPieza::where('ventana', 'V1')->first()->tipo_vidrio);
+        $emp = CncPieza::where('ventana', 'V6')->first();
+        $this->assertSame('empavonado', $emp->tipo_vidrio);
+
+        $ids = CncPieza::pluck('id')->all();
+        $r = app(CncPiezaService::class)->filasParaArchivo($ids);
+        $this->assertCount(1, $r['omitidas']); // empavonado sin código: no se corta como claro
+        $this->assertSame('V6', $r['omitidas'][0]->ventana);
+        $this->assertCount(2, $r['filas']);    // cabecera + V1
+        $this->assertSame(2, $r['filas'][1][5]);
+
+        app(\App\Http\Controllers\CncPiezaController::class)->guardarMaterial(
+            Request::create('/x', 'PUT', ['codigo' => 7, 'tipo_vidrio' => 'empavonado']), 4);
+        $r = app(CncPiezaService::class)->filasParaArchivo($ids);
+        $this->assertCount(0, $r['omitidas']);
+        $codigos = array_column(array_slice($r['filas'], 1), 5, 4);
+        $this->assertSame(7, $codigos['V6']);
+        $this->assertSame(2, $codigos['V1']); // el claro de 4 mm sigue con su código
+        $this->assertSame(1, DB::table('cnc_materiales')->where('espesor_mm', 4)->where('tipo_vidrio', 'claro')->count());
     }
 }
