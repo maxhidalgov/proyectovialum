@@ -64,6 +64,7 @@
         <strong>{{ seleccionados.length }} fila(s) · {{ fmt(totalSel.termos, 0) }} termos · {{ fmt(totalSel.m2) }} m²</strong>
         <VSpacer />
         <VBtn size="small" color="success" prepend-icon="mdi-truck-fast" @click="dlgEntrega = true">Entregar a fabricación</VBtn>
+        <VBtn size="small" variant="tonal" color="primary" prepend-icon="mdi-content-cut" :loading="corteCargando" @click="enviarACorte">Enviar a corte (CNC)</VBtn>
         <VBtn size="small" variant="tonal" prepend-icon="mdi-file-pdf-box" :loading="pdfCargando" @click="descargarPdf">PDF para el trabajador</VBtn>
         <VBtn size="small" variant="tonal" prepend-icon="mdi-undo" @click="cambiarEstado('pendiente')">Volver a pendiente</VBtn>
         <VBtn size="small" variant="tonal" color="error" prepend-icon="mdi-close-circle-outline" @click="cambiarEstado('descartada')">Descartar</VBtn>
@@ -89,7 +90,7 @@
           <div class="text-caption text-medium-emphasis">
             <RouterLink v-if="item.cotizacion_id" :to="`/cotizacion-ver?id=${item.cotizacion_id}`" class="text-decoration-none">Cot. #{{ item.cotizacion_id }}</RouterLink>
             <span v-else>Manual</span>
-            · {{ item.origen === 'winperfil' ? 'Winperfil' : item.origen === 'app' ? 'App' : 'Manual' }}
+            · {{ item.origen === 'winperfil' ? 'Winperfil' : item.origen === 'app' ? 'App' : item.origen === 'excel' ? 'Excel' : 'Manual' }}
           </div>
         </template>
 
@@ -346,6 +347,7 @@ const meses = ref([])
 const cargando = ref(false)
 const guardando = ref(false)
 const pdfCargando = ref(false)
+const corteCargando = ref(false)
 const seleccionados = ref([])
 const fEstado = ref('pendiente')
 const fDesde = ref(null)
@@ -456,6 +458,20 @@ async function sincronizar(cotizacionId) {
     await cargar()
   } catch (e) {
     avisar(e.response?.data?.message || 'No se pudo actualizar desde la cotización.', 'error')
+  }
+}
+
+async function enviarACorte() {
+  if (!seleccionados.value.length) return
+  corteCargando.value = true
+  try {
+    const { data } = await axios.post('/api/ordenes-termopanel/enviar-a-corte', { ids: seleccionados.value })
+    const r = data.resumen
+    avisar(data.message, r.sin_composicion || r.descartadas || r.no_propias ? 'warning' : 'success')
+  } catch (e) {
+    avisar(e.response?.data?.message || 'No se pudo enviar a corte.', 'error')
+  } finally {
+    corteCargando.value = false
   }
 }
 

@@ -15,6 +15,11 @@ Entradas más recientes arriba. Formato:
 - **Dashboard:** `ventas-mensuales` (Bsale) ahora suma también las notas de venta del mes por su monto completo (el EERR ya lo hacía); se agrupan por cliente de la cotización.
 - **Pendiente / ojo con:** Facturación y Bsale siguen asumiendo ×1,19 (una venta sin IVA no se factura; en "Por facturar" seguiría sumando bruto). Migración idempotente: corre sola en el deploy. Cotizaciones ya importadas: marcar la casilla en el detalle de Operaciones.
 
+## 2026-12-29 — Termopaneles: botón «Enviar a corte (CNC)»
+- **Qué se hizo:** las filas importadas del Excel (o agregadas a mano) no generaban piezas en Corte de vidrio. Ahora se seleccionan en Órdenes de termopanel y «Enviar a corte (CNC)» crea sus vidrios (2 por termo, por espesor); repetir no duplica ni toca lo ya exportado. Avisa las que no manda (sin composición, descartadas, no fabricadas por nosotros). Además la fila del Excel se rotula «Excel» (antes decía «Manual»).
+- **Archivos principales:** `app/Http/Controllers/OrdenTermopanelController.php` (`enviarACorte`), `routes/api.php`, `vuexy-frontend/src/pages/produccion/termopaneles.vue`, `tests/Unit/Normalizacion/CncPiezaTest.php`.
+- **Pendiente / ojo con:** el importador del Excel sigue sin crear piezas solo (decisión: botón manual).
+
 ## 2026-12-28 — Operaciones/Producción: clientes persona natural salían sin nombre
 - **Qué se hizo:** el nombre del cliente usaba `razon_social ?? nombre+apellido`; en personas naturales la razón social es texto vacío (no nulo), así que quedaba en blanco (ej. cotización #290, Soledad Rios). Ahora cae a nombre+apellido también cuando viene vacía.
 - **Archivos principales:** app/Http/Controllers/OperacionesController.php, app/Http/Controllers/ProduccionController.php.

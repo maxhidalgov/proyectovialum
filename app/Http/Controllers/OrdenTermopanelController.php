@@ -126,6 +126,41 @@ class OrdenTermopanelController extends Controller
         return response()->json(['message' => "$n fila(s) actualizadas.", 'actualizadas' => $n]);
     }
 
+    /**
+     * POST /api/ordenes-termopanel/enviar-a-corte  { ids: [] }
+     * Manda los vidrios de las filas elegidas a la lista de la CNC (2 por termopanel). Sirve para las filas del Excel
+     * o a mano, que no pasan solas. Repetirlo no duplica: ajusta las pendientes y no toca las ya exportadas.
+     */
+    public function enviarACorte(Request $request, \App\Services\CncPiezaService $cnc): JsonResponse
+    {
+        $d = $request->validate(['ids' => 'required|array|min:1|max:500', 'ids.*' => 'integer']);
+
+        $res = ['creadas' => 0, 'actualizadas' => 0, 'eliminadas' => 0];
+        $sinComposicion = 0;
+        $descartadas = 0;
+        $noPropias = 0;
+
+        foreach (OrdenTermopanel::whereIn('id', $d['ids'])->get() as $o) {
+            if ($o->estado === 'descartada') { $descartadas++; continue; }
+            if (!$o->es_propio) { $noPropias++; continue; }
+            if (!$o->esp_ext_mm || !$o->esp_int_mm) { $sinComposicion++; continue; } // sin espesor no hay código de material
+            $r = $cnc->sincronizarOrden($o);
+            foreach ($res as $k => $_) { $res[$k] += $r[$k]; }
+        }
+
+        $partes = ["{$res['creadas']} grupo(s) de vidrio agregados a la lista de corte"];
+        if ($res['actualizadas']) { $partes[] = "{$res['actualizadas']} actualizados"; }
+        $avisos = [];
+        if ($sinComposicion) { $avisos[] = "$sinComposicion sin composición (complétala y vuelve a enviarlas)"; }
+        if ($descartadas) { $avisos[] = "$descartadas descartadas"; }
+        if ($noPropias) { $avisos[] = "$noPropias que no fabricamos nosotros"; }
+
+        return response()->json([
+            'message' => implode(', ', $partes) . '.' . ($avisos ? ' No se enviaron: ' . implode(', ', $avisos) . '.' : ''),
+            'resumen' => $res + ['sin_composicion' => $sinComposicion, 'descartadas' => $descartadas, 'no_propias' => $noPropias],
+        ]);
+    }
+
     /** GET /api/ordenes-termopanel/pdf?ids[]=…  — la orden de trabajo para el trabajador (las filas elegidas). */
     public function pdf(Request $request)
     {

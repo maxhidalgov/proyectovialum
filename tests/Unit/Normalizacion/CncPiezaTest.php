@@ -210,4 +210,25 @@ class CncPiezaTest extends NormalizacionTestCase
         app(\App\Http\Controllers\OrdenTermopanelController::class)->cambiarEstado(Request::create('/x', 'POST', ['ids' => [$o->id], 'estado' => 'descartada']));
         $this->assertSame(0, CncPieza::count());
     }
+
+    public function test_enviar_a_corte_manda_las_filas_del_excel_y_avisa_lo_que_no_pudo(): void
+    {
+        $this->actingAs(new \Illuminate\Auth\GenericUser(['id' => 5, 'name' => 'T']), 'api');
+        $excel = $this->orden(['cotizacion_id' => null, 'origen' => 'excel', 'cantidad' => 2]);
+        $sinComp = $this->orden(['cotizacion_id' => null, 'origen' => 'excel', 'composicion' => null, 'esp_ext_mm' => null, 'esp_int_mm' => null]);
+        $descartada = $this->orden(['cotizacion_id' => null, 'origen' => 'excel', 'estado' => 'descartada']);
+        $c = app(\App\Http\Controllers\OrdenTermopanelController::class);
+        $ids = [$excel->id, $sinComp->id, $descartada->id];
+
+        $r = $c->enviarACorte(Request::create('/x', 'POST', ['ids' => $ids]), app(CncPiezaService::class))->getData(true);
+        $this->assertSame(1, $r['resumen']['creadas']);
+        $this->assertSame(1, $r['resumen']['sin_composicion']);
+        $this->assertSame(1, $r['resumen']['descartadas']);
+        $pieza = CncPieza::first();
+        $this->assertSame(4, (int) $pieza->cantidad); // 2 termos = 4 vidrios
+        $this->assertSame($excel->id, (int) $pieza->orden_termopanel_id);
+
+        $c->enviarACorte(Request::create('/x', 'POST', ['ids' => $ids]), app(CncPiezaService::class)); // repetir no duplica
+        $this->assertSame(1, CncPieza::count());
+    }
 }
