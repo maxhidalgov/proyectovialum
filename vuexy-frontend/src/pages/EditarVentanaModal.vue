@@ -122,6 +122,23 @@
               @update:model-value="recalcularCostos"
             />
           </v-col>
+          <!-- Cuál hoja es la que corre (solo cuando corre 1). Es estético: no cambia el precio -->
+          <v-col v-if="ventanaLocal.hojas_moviles === 1" cols="6" sm="3">
+            <v-select
+              :model-value="ventanaLocal.hojaMovilSeleccionada || 1"
+              :items="[
+                { value: 1, title: 'Izquierda (hoja 1)' },
+                { value: 2, title: 'Derecha (hoja 2)' }
+              ]"
+              item-title="title"
+              item-value="value"
+              label="Hoja que corre"
+              variant="outlined"
+              density="compact"
+              color="primary"
+              @update:model-value="v => ventanaLocal.hojaMovilSeleccionada = v"
+            />
+          </v-col>
           <!-- Hoja 1 al frente (no aplica AL25) -->
           <v-col v-if="[3, 46, 52].includes(ventanaLocal.tipo)" cols="6" sm="3" class="d-flex align-center">
             <v-switch

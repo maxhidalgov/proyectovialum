@@ -9,6 +9,11 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-29 — Editar ventana: se puede elegir qué hoja corre (izquierda/derecha)
+- **Qué se hizo:** el modal de edición de ventana no tenía el selector de la hoja que corre cuando corre solo 1 (en el de agregar sí). Se agregó "Hoja que corre" (Izquierda/Derecha) para corredera, Andes, AL25 y 98. Es estético: no cambia el precio.
+- **Archivos principales:** vuexy-frontend/src/pages/EditarVentanaModal.vue.
+- **Pendiente / ojo con:** el dibujo del PDF se regenera al guardar la cotización; las ya emitidas (ej. #305) hay que abrirlas, cambiar la hoja y guardar de nuevo.
+
 ## 2026-12-29 — Clientes: el formulario "Nuevo cliente" ahora crea también en Bsale y el listado muestra los locales
 - **Qué se hizo:** `ClienteController::store` solo guardaba en la app (sin `bsale_id`) y el listado mostraba únicamente clientes con `bsale_id`, así que el recién creado no aparecía. Ahora, con RUT, se crea también en Bsale y se guarda su `bsale_id`; sin RUT o si Bsale rechaza, queda como "Local" y se avisa en pantalla. El listado muestra todos (los sin Bsale salen como "Local"). RUT repetido → error claro en vez de duplicar.
 - **Archivos principales:** app/Http/Controllers/ClienteController.php (store, index), vuexy-frontend/src/pages/clientes/index.vue.
