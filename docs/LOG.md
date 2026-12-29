@@ -10,8 +10,8 @@ Entradas más recientes arriba. Formato:
 ---
 
 ## 2026-12-29 — Factura de anticipo/saldo: línea sin el prefijo «Anticipo 82,7% —»
-- **Qué se hizo:** la línea del documento parcial ya no antepone «Anticipo N% — »; muestra solo la glosa (o «Según cotización #N»). La nota al pie sigue indicando anticipo/porcentaje/cotización.
-- **Archivos principales:** app/Http/Controllers/BsaleController.php.
+- **Qué se hizo:** la línea del documento parcial ya no antepone «Anticipo N% — »; muestra solo la glosa (o «Según cotización #N»). La nota al pie automática («Anticipo N% sobre cotización…») ahora es opcional: checkbox en el modal de emisión, apagado por defecto (`nota_auto`).
+- **Archivos principales:** app/Http/Controllers/BsaleController.php, vuexy-frontend/src/components/facturacion/ModalBsale.vue.
 - **Pendiente / ojo con:** facturas ya emitidas no cambian.
 
 ## 2026-12-29 — Editar cotizaciones aprobadas sin perder el estado

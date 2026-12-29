@@ -174,6 +174,14 @@
         </div>
 
         <!-- Observaciones -->
+        <v-checkbox
+          v-if="porcentaje < 100"
+          v-model="notaAuto"
+          label="Incluir nota automática (anticipo/saldo, porcentaje y N° de cotización)"
+          density="compact"
+          hide-details
+          class="mt-2"
+        />
         <v-textarea
           v-model="form.observaciones"
           label="Observaciones / nota (opcional)"
@@ -284,6 +292,7 @@ const cargandoClientes  = ref(false)
 const generando         = ref(false)
 const error             = ref('')
 const glosa             = ref('')
+const notaAuto          = ref(false)
 
 // Crear cliente (mismo flujo que Venta Express)
 const cliDialog = ref({ show: false, loading: false, error: '', tipo: 'empresa', company: '', firstName: '', lastName: '', code: '', email: '', phone: '', activity: '', address: '', municipality: '', city: '' })
@@ -436,6 +445,7 @@ async function inicializar() {
   pagos.value = [{ forma_pago: 'transferencia', monto: 0, voucher: '' }]
   referencias.value = []
   glosa.value = ''
+  notaAuto.value = false
   // Pre-seleccionar saldo si ya hay documentos emitidos
   porcentaje.value = pctSaldo.value > 0 && pctSaldo.value < 100 ? pctSaldo.value : 100
 
@@ -492,6 +502,7 @@ async function generar() {
       cliente_facturacion_id: form.value.cliente_facturacion_id,
       observaciones:          form.value.observaciones || undefined,
       glosa:                  glosa.value || undefined,
+      nota_auto:              notaAuto.value,
       porcentaje:             porcentaje.value,
       pagos:                  pagos.value.map(p => ({ forma_pago: p.forma_pago, monto: Number(p.monto), voucher: p.voucher || undefined })),
       referencias:            referencias.value

@@ -74,6 +74,7 @@ class BsaleController extends Controller
             $observaciones        = $request->input('observaciones', '');
             $pagos                = $request->input('pagos', []);
             $referencias          = $request->input('referencias', []);
+            $notaAuto             = $request->boolean('nota_auto', false); // nota "Anticipo N% sobre cotización…" solo si se pide
             $glosa                = $request->input('glosa'); // glosa personalizada: 1 línea en vez de ventanas
             $porcentaje           = (float) $request->input('porcentaje', 100); // 100 = total completo
             $tipoEmision          = $porcentaje == 100 ? 'total' : ($porcentaje <= 50 ? 'anticipo' : 'saldo');
@@ -175,7 +176,8 @@ class BsaleController extends Controller
                     $porcentaje,
                     $pagos,
                     $referencias,
-                    $glosa
+                    $glosa,
+                    $notaAuto
                 );
                 Log::info("✅ Payload construido exitosamente");
             } catch (\Exception $e) {
@@ -370,7 +372,8 @@ class BsaleController extends Controller
         $porcentaje = 100,
         array $pagos = [],
         array $referencias = [],
-        $glosa = null
+        $glosa = null,
+        bool $notaAuto = false
     ) {
         $detalles = [];
         $totalNeto = 0;
@@ -533,7 +536,7 @@ class BsaleController extends Controller
             ]];
         }
 
-        $nota  = $porcentaje < 100
+        $nota  = ($notaAuto && $porcentaje < 100)
             ? "{$label} {$porcentaje}% sobre cotización #{$cotizacion->id}. Total cotización: $" . number_format($cotizacion->total, 0, ',', '.')
             : null;
 
