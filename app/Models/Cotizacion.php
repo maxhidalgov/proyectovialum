@@ -67,6 +67,7 @@ class Cotizacion extends Model
         'postventa',
         'eett',
         'oculto_operaciones',
+        'sin_iva',
         // Proyectos manuales (Fase 2)
         'es_manual',
         'nombre_manual',
@@ -82,9 +83,16 @@ class Cotizacion extends Model
         'postventa'             => 'boolean',
         'es_manual'             => 'boolean',
         'oculto_operaciones'    => 'boolean',
+        'sin_iva'               => 'boolean',
         'facturacion_cerrada'   => 'boolean',
         'enviado_at'            => 'datetime',
     ];
+
+    /** Multiplicador neto→bruto: 1,19 normal; 1,00 si la venta se pactó sin IVA. */
+    public function factorIva(): float
+    {
+        return $this->sin_iva ? 1.0 : 1.19;
+    }
 
     public function cliente()
     {

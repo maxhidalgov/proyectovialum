@@ -135,7 +135,7 @@ class OperacionesController extends Controller
                 $totalAbonado = (float) ($abonosManual[$c->id] ?? 0);
                 $faltaCon     = 0.0;
             } else {
-                $totalBruto   = round((float) $c->total * 1.19);
+                $totalBruto   = round((float) $c->total * $c->factorIva());
                 $totalAbonado = (float) ($cobrados[$c->id] ?? 0);
                 $faltaCon     = (float) ($faltaConc[$c->id] ?? 0);
             }
@@ -191,6 +191,7 @@ class OperacionesController extends Controller
                 'postventa'          => (bool) $c->postventa,
                 'eett'               => $c->eett,
                 'oculto_operaciones' => (bool) $c->oculto_operaciones,
+                'sin_iva'            => (bool) $c->sin_iva,
                 'cant_ventanas'      => (int) $cantVentanas,
                 'm2'                 => round($m2, 2),
                 // Métricas de tiempo (T0 = medición)
@@ -250,6 +251,7 @@ class OperacionesController extends Controller
             'postventa'         => 'sometimes|boolean',
             'eett'              => 'sometimes|nullable|string|max:120',
             'oculto_operaciones'=> 'sometimes|boolean',
+            'sin_iva'           => 'sometimes|boolean',
             // Proyectos manuales (editables solo en filas manuales)
             'nombre_manual'     => 'sometimes|nullable|string|max:150',
             'total'             => 'sometimes|numeric|min:0',
@@ -263,7 +265,7 @@ class OperacionesController extends Controller
 
         $campos = [
             'pedido_proveedor', 'estado_produccion', 'fecha_entrega', 'notas_operaciones',
-            'material', 'estado_obra', 'postventa', 'eett', 'oculto_operaciones',
+            'material', 'estado_obra', 'postventa', 'eett', 'oculto_operaciones', 'sin_iva',
         ];
         // Campos manuales solo se aceptan si el proyecto es manual
         if ($cotizacion->es_manual) {

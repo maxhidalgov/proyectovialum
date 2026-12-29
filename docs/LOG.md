@@ -9,6 +9,11 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-29 — Marca "Venta sin IVA" en cotizaciones
+- **Qué se hizo:** nueva columna `cotizaciones.sin_iva`. Con ella el total del tablero de Operaciones es neto × 1,00 (lo que realmente paga el cliente) en vez de × 1,19, así el abono/nota de venta cuadra y la deuda queda en $0. Se marca desde el modal de importación de Winperfil (casilla) o en el detalle del proyecto en Operaciones; la fila muestra el chip "s/IVA". "Ajustar precio" y el bruto del modal respetan la marca.
+- **Archivos principales:** database/migrations/2026_12_29_100000_add_sin_iva_to_cotizaciones.php, app/Models/Cotizacion.php (`factorIva()`), OperacionesController, CotizacionController, vuexy-frontend pages operaciones y winperfil.
+- **Pendiente / ojo con:** Facturación y Bsale siguen asumiendo ×1,19 (una venta sin IVA no se factura; en "Por facturar" seguiría sumando bruto). Migración idempotente: corre sola en el deploy. Cotizaciones ya importadas: marcar la casilla en el detalle de Operaciones.
+
 ## 2026-12-28 — Operaciones/Producción: clientes persona natural salían sin nombre
 - **Qué se hizo:** el nombre del cliente usaba `razon_social ?? nombre+apellido`; en personas naturales la razón social es texto vacío (no nulo), así que quedaba en blanco (ej. cotización #290, Soledad Rios). Ahora cae a nombre+apellido también cuando viene vacía.
 - **Archivos principales:** app/Http/Controllers/OperacionesController.php, app/Http/Controllers/ProduccionController.php.

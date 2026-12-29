@@ -654,6 +654,12 @@
               <MoneyField :model-value="importModal.bruto" variant="outlined" @update:model-value="onBruto" />
             </VCol>
           </VRow>
+          <VCheckbox
+            v-model="importModal.sin_iva"
+            label="Venta sin IVA (el cliente paga el neto, sin ×1,19)"
+            density="compact" hide-details class="mt-2"
+            @update:model-value="onSinIva"
+          />
         </VCardText>
         <VCardActions class="pa-4 pt-0">
           <VBtn variant="text" color="secondary" @click="cerrarImportModal">Dejar como está</VBtn>
@@ -789,7 +795,7 @@ const estadosCotizacion = [
   { id: 7, nombre: 'En Producción' }, { id: 8, nombre: 'Entregada' },
 ]
 const materialesModal = ['PVC', 'Aluminio', 'Otros']
-const importModal = ref({ show: false, loading: false, id: null, numero: null, estado_cotizacion_id: 1, material: 'PVC', eett: '', neto: 0, bruto: 0, n_ventanas: 0, ventanas: [] })
+const importModal = ref({ show: false, loading: false, id: null, numero: null, estado_cotizacion_id: 1, material: 'PVC', eett: '', neto: 0, bruto: 0, sin_iva: false, n_ventanas: 0, ventanas: [] })
 
 // Venta parcial: ventanas marcadas como vendidas / no vendidas
 const ventanasVendidas  = computed(() => (importModal.value.ventanas || []).filter(v => v.vendida))
@@ -800,15 +806,18 @@ const sinVentanas = computed(() => (importModal.value.ventanas?.length || 0) > 0
 function recalcularVendido() {
   const neto = Math.round(ventanasVendidas.value.reduce((s, v) => s + Number(v.total || 0), 0))
   importModal.value.neto = neto
-  importModal.value.bruto = Math.round(neto * 1.19)
+  importModal.value.bruto = Math.round(neto * factorIvaModal())
 }
 function marcarTodasVendidas() {
   importModal.value.ventanas.forEach(v => { v.vendida = true })
   recalcularVendido()
 }
 
-function onNeto(v)  { importModal.value.neto  = Number(v) || 0; importModal.value.bruto = Math.round(importModal.value.neto * 1.19) }
-function onBruto(v) { importModal.value.bruto = Number(v) || 0; importModal.value.neto  = Math.round(importModal.value.bruto / 1.19) }
+// Venta pactada sin IVA: bruto = neto (lo que paga el cliente)
+function factorIvaModal() { return importModal.value.sin_iva ? 1 : 1.19 }
+function onNeto(v)  { importModal.value.neto  = Number(v) || 0; importModal.value.bruto = Math.round(importModal.value.neto * factorIvaModal()) }
+function onBruto(v) { importModal.value.bruto = Number(v) || 0; importModal.value.neto  = Math.round(importModal.value.bruto / factorIvaModal()) }
+function onSinIva() { importModal.value.bruto = Math.round(importModal.value.neto * factorIvaModal()) }
 function cerrarImportModal() { importModal.value.show = false }
 
 // aprobarYCobrar: deja la cotización Aprobada y abre directo la emisión de la boleta/factura
@@ -824,6 +833,7 @@ async function confirmarImport(aprobarYCobrar = false) {
       eett:     m.eett || undefined,
       total:    m.neto || undefined,
       tipo:     'neto',
+      sin_iva:  !!m.sin_iva,
     })
     // Pre-renderizar y guardar los PNG de las ventanas para que el PDF muestre
     // las imágenes aunque nadie abra antes la vista de la cotización.
@@ -914,6 +924,7 @@ async function syncUno(item, reemplazarCotizacionId = null, motivo = '') {
         eett: c.eett || '',
         neto,
         bruto: Math.round(neto * 1.19),
+        sin_iva: false,
         n_ventanas: c.n_ventanas || 0,
         ventanas: (c.ventanas || []).map(v => ({ ...v, vendida: true })),
       }

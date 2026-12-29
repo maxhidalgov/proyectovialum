@@ -955,7 +955,7 @@ public function store(Request $request)
 
         // Convención unificada: cotizaciones.total se guarda en NETO. Si el usuario
         // ingresa un bruto, le quitamos el IVA (19%) para obtener el neto a distribuir.
-        $nuevoNeto = $data['tipo'] === 'bruto' ? ($data['total'] / 1.19) : (float) $data['total'];
+        $nuevoNeto = $data['tipo'] === 'bruto' ? ($data['total'] / $cotizacion->factorIva()) : (float) $data['total'];
 
         $netoAntes = (float) $cotizacion->total;
 
@@ -1038,6 +1038,8 @@ public function store(Request $request)
             'eett'                 => 'nullable|string|max:120',
             'total'                => 'nullable|numeric|min:0',
             'tipo'                 => 'nullable|in:neto,bruto',
+            // Venta pactada sin IVA (el bruto = neto)
+            'sin_iva'              => 'nullable|boolean',
             // Venta parcial: ventanas del presupuesto que NO se vendieron (se quitan de la cotización)
             'ventanas_excluidas'   => 'nullable|array',
             'ventanas_excluidas.*' => 'integer',
@@ -1055,6 +1057,7 @@ public function store(Request $request)
         }
         if (array_key_exists('material', $data))    $upd['material'] = $data['material'];
         if (array_key_exists('eett', $data))        $upd['eett']     = $data['eett'];
+        if (array_key_exists('sin_iva', $data))     $upd['sin_iva']  = (bool) $data['sin_iva'];
 
         \DB::beginTransaction();
         try {
@@ -1100,7 +1103,7 @@ public function store(Request $request)
             }
 
             if (isset($data['total']) && $data['total'] > 0 && !empty($data['tipo'])) {
-                $nuevoNeto = $data['tipo'] === 'bruto' ? ($data['total'] / 1.19) : (float) $data['total'];
+                $nuevoNeto = $data['tipo'] === 'bruto' ? ($data['total'] / $cotizacion->factorIva()) : (float) $data['total'];
                 $this->prorratearWinperfilNeto($cotizacion, $nuevoNeto);
 
                 // Si acaba de hacerse "Cambiar oferta", el total final es el que se fija aquí
@@ -1314,7 +1317,7 @@ public function store(Request $request)
                 'cliente_telefono'    => $c->cliente?->telefono ?? $c->cliente?->phone ?? null,
                 'vendedor'            => $c->vendedor?->name ?? null,
                 'total'               => (float) $c->total,
-                'total_bruto'         => round(((float) $c->total) * 1.19),
+                'total_bruto'         => round(((float) $c->total) * $c->factorIva()),
                 'estado'              => $c->estado?->nombre,
                 'enviado_at'          => $enviado?->toDateTimeString(),
                 'enviado_via'         => $c->enviado_via,
@@ -1641,7 +1644,7 @@ public function getAprobadas()
 
             // FACTURADO (emisión) ≠ COBRADO (conciliación). Si los documentos emitidos
             // cubren el total (bruto) → 'facturada', aunque el cobro aún no se concilie.
-            $totalBruto = round((float) $cotizacion->total * 1.19);
+            $totalBruto = round((float) $cotizacion->total * $cotizacion->factorIva());
             if ($totalBruto > 0 && $totalEmitido >= $totalBruto - 1) {
                 $cotizacion->estado_facturacion = 'facturada';
             }

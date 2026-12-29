@@ -354,6 +354,7 @@
                       density="compact" variant="plain" hide-details reverse style="max-width:120px"
                       @blur="e => updateCampo(item, 'total', Number(e.target.value) || 0)" />
                     <span v-else>{{ fmt(item.total) }}</span>
+                    <v-chip v-if="item.sin_iva" size="x-small" color="info" variant="tonal" class="ml-1" title="Venta sin IVA: el total es lo que paga el cliente">s/IVA</v-chip>
                   </td>
                   <td class="text-right">
                     <div class="d-inline-flex align-center justify-end" style="gap:4px">
@@ -845,6 +846,13 @@
               Total <strong>{{ fmt(dialogDetalle.item.total) }}</strong> · Abonado <strong class="text-success">{{ fmt(dialogDetalle.item.total_abonado) }}</strong>
               · Saldo <strong class="text-warning">{{ fmt(dialogDetalle.item.saldo) }}</strong>
             </div>
+            <v-checkbox
+              v-if="!dialogDetalle.item.es_manual"
+              :model-value="!!dialogDetalle.item.sin_iva"
+              label="Venta sin IVA (el cliente paga el neto, sin ×1,19)"
+              density="compact" hide-details class="mb-3 mt-n2"
+              @update:model-value="toggleSinIva(dialogDetalle.item, $event)"
+            />
 
             <template v-if="dialogDetalle.data.observaciones || dialogDetalle.data.notas_operaciones">
               <div class="text-overline text-medium-emphasis">Notas</div>
@@ -1345,7 +1353,7 @@ function toggleVerOcultos() { verOcultos.value = !verOcultos.value; cargar() }
 onMounted(cargar)
 
 // ── Edición inline ───────────────────────────────────────────────
-const CAMPOS_RECARGAR = ['estado_produccion', 'total', 'abono_manual', 'cant_manual', 'm2_manual', 'nombre_manual']
+const CAMPOS_RECARGAR = ['sin_iva', 'estado_produccion', 'total', 'abono_manual', 'cant_manual', 'm2_manual', 'nombre_manual']
 async function updateCampo(item, campo, valor) {
   item[campo] = valor
   try {
@@ -1356,6 +1364,13 @@ async function updateCampo(item, campo, valor) {
     mostrarSnack('Error al guardar', 'error')
     cargar()
   }
+}
+
+// Marca/desmarca "sin IVA" y refresca los montos del detalle abierto
+async function toggleSinIva(item, valor) {
+  await updateCampo(item, 'sin_iva', !!valor)
+  const fresh = cotizaciones.value.find(c => c.id === item.id)
+  if (fresh && dialogDetalle.value.item?.id === item.id) dialogDetalle.value.item = fresh
 }
 
 // ── Proyectos manuales ───────────────────────────────────────────
