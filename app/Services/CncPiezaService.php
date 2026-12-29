@@ -38,22 +38,88 @@ class CncPiezaService
         return null;
     }
 
-    /** Grupos de vidrios de una fila de termopanel: 2 vidrios por termo, agrupados por espesor. */
+    /** Tipo de vidrio que indica un tramo de la referencia de Winperfil («04», «06LAM», «04SEM», «04EMP», «06TEMLOWE»). */
+    private static function tipoDeTramo(string $tramo): string
+    {
+        $t = strtoupper($tramo);
+        if (str_contains($t, 'EMP')) {
+            return 'empavonado';
+        }
+        if (str_contains($t, 'SEM')) {
+            return 'semilla';
+        }
+        if (str_contains($t, 'LOWE') || str_contains($t, 'LOW-E') || str_contains($t, 'LOW E')) {
+            return 'low-e';
+        }
+        if (str_contains($t, 'SOLAR') || preg_match('/\d\s*SC\b/', $t)) {
+            return 'control solar';
+        }
+        if (str_contains($t, 'LAM')) {
+            return 'laminado';
+        }
+
+        return 'claro';
+    }
+
+    /**
+     * Tipo de cada uno de los 2 vidrios de un termopanel: [exterior, interior].
+     * Con la referencia de Winperfil (DVH04SEM+10+06LAM) cada lado toma el suyo. Si la fila no la tiene (Excel, a mano)
+     * y su tipo no es claro, vale para un solo vidrio (el interior) y el otro es claro.
+     */
+    public static function tiposPorVidrio(OrdenTermopanel $o): array
+    {
+        $ext = $int = 'claro';
+        $ref = preg_replace('/^(DVH|TP)\s*/', '', strtoupper(trim((string) $o->referencia)));
+        $tramos = explode('+', $ref);
+        if (count($tramos) === 3) {
+            $ext = self::tipoDeTramo($tramos[0]);
+            $int = self::tipoDeTramo($tramos[2]);
+        }
+        $fila = in_array($o->tipo_vidrio, CncPieza::TIPOS, true) ? $o->tipo_vidrio : 'claro';
+        if ($ext === 'claro' && $int === 'claro' && $fila !== 'claro') {
+            $int = $fila;
+        }
+
+        return [$ext, $int];
+    }
+
+    /** Tipo de un vidrio suelto (no termopanel) según su referencia/descripción: además de los de termopanel, templado, satén y espejo. */
+    public static function tipoDeSuelto(string $ref, string $desc): string
+    {
+        $t = strtoupper($ref . ' ' . $desc);
+        if (str_contains($t, 'SATEN') || str_contains($t, 'SATÉN')) {
+            return 'saten';
+        }
+        if (str_contains($t, 'ESPEJO') || preg_match('/^ESP\d/', strtoupper(trim($ref)))) {
+            return 'espejo';
+        }
+        $tipo = OrdenTermopanelService::interpretarVidrio($ref, $desc)['tipo_vidrio'];
+        if ($tipo === 'claro' && (str_contains($t, 'TEMPLADO') || preg_match('/^TEMP\d/', strtoupper(trim($ref))))) {
+            return 'templado';
+        }
+
+        return $tipo;
+    }
+
+    /**
+     * Grupos de vidrios de una fila de termopanel: siempre 2 vidrios por termo (exterior e interior), cada uno con su
+     * espesor y su tipo. Si los dos son iguales van en un solo grupo.
+     */
     public static function gruposDeTermopanel(OrdenTermopanel $o): array
     {
         $cant = (int) $o->cantidad;
         $ext = $o->esp_ext_mm ? (int) $o->esp_ext_mm : null;
         $int = $o->esp_int_mm ? (int) $o->esp_int_mm : null;
-        $nota = in_array($o->tipo_vidrio, ['empavonado', 'semilla'], true) ? strtoupper($o->tipo_vidrio) : null;
-        $tipo = in_array($o->tipo_vidrio, CncPieza::TIPOS, true) ? $o->tipo_vidrio : 'claro';
+        [$tExt, $tInt] = self::tiposPorVidrio($o);
+        $nota = fn (string $t) => in_array($t, ['empavonado', 'semilla'], true) ? strtoupper($t) : null;
 
-        if ($ext === $int) {
-            return [['espesor_mm' => $ext, 'cantidad' => $cant * 2, 'nota' => $nota, 'tipo' => $tipo, 'sufijo' => (string) $ext]];
+        if ($ext === $int && $tExt === $tInt) {
+            return [['espesor_mm' => $ext, 'cantidad' => $cant * 2, 'nota' => $nota($tExt), 'tipo' => $tExt, 'sufijo' => (string) $ext]];
         }
 
         return [
-            ['espesor_mm' => $ext, 'cantidad' => $cant, 'nota' => $nota, 'tipo' => $tipo, 'sufijo' => "e$ext"],
-            ['espesor_mm' => $int, 'cantidad' => $cant, 'nota' => $nota, 'tipo' => $tipo, 'sufijo' => "i$int"],
+            ['espesor_mm' => $ext, 'cantidad' => $cant, 'nota' => $nota($tExt), 'tipo' => $tExt, 'sufijo' => "e$ext"],
+            ['espesor_mm' => $int, 'cantidad' => $cant, 'nota' => $nota($tInt), 'tipo' => $tInt, 'sufijo' => "i$int"],
         ];
     }
 
@@ -162,7 +228,7 @@ class CncPiezaService
                     $esp = self::espesorDeTexto($ref) ?? self::espesorDeTexto($desc);
                     $cant = max(1, (int) ($d['TotalUnidades'] ?? $d['Cantidad'] ?? 1));
                     $this->sumar($grupos, $ventana, $ref, $ancho, $alto, $cant, $esp, $desc,
-                        OrdenTermopanelService::interpretarVidrio($ref, $desc)['tipo_vidrio']);
+                        self::tipoDeSuelto($ref, $desc));
                 }
             }
         } else {
@@ -190,7 +256,7 @@ class CncPiezaService
                     }
                     $nombre = (string) $pcp?->producto?->nombre;
                     $this->sumar($grupos, $etq, 'P' . ($pcp->id ?? 0), $ancho, $alto, (int) $p['cantidad'], self::espesorDeTexto($nombre), $nombre,
-                        OrdenTermopanelService::interpretarVidrio('', $nombre)['tipo_vidrio']);
+                        self::tipoDeSuelto('', $nombre));
                 }
             }
         }

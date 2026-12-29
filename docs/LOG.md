@@ -9,6 +9,11 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-29 — CNC: el tipo de vidrio va por vidrio (no por termopanel) y tipos nuevos para vidrios sueltos
+- **Qué se hizo:** un termopanel son siempre 2 vidrios y cada uno toma su tipo según su lado, leído de la referencia de Winperfil (DVH04+10+06LAM → 4 claro + 6 laminado; DVH04SEM+10+06LAM → semilla + laminado; …EMP/SEMILLA/SC/LOWE → un vidrio de ese tipo y el otro claro; 6LAM+10+6LAM → los dos laminados). Filas sin referencia (Excel, a mano) con tipo no claro: ese tipo vale para un solo vidrio (el interior). Vidrios sueltos: nuevos tipos templado, satén y espejo (cada uno con su código). Revisado contra los 31 nombres de vidrio de Winperfil de nov-dic 2026.
+- **Archivos principales:** `app/Services/CncPiezaService.php` (`tiposPorVidrio`, `tipoDeSuelto`, `gruposDeTermopanel`), `app/Models/CncPieza.php` (TIPOS), `tests/Unit/Normalizacion/CncPiezaTest.php`.
+- **Pendiente / ojo con:** laminado suelto «3+3» se toma como 6 mm (falta confirmar cómo lo corta la máquina); en termopaneles de espesores distintos con EMP/SEM no sé de qué lado va (hoy el interior); el cristal «TEMPLADO LAMINADO» queda como laminado. Las piezas pendientes ya creadas se recalculan al volver a «Enviar a corte» o al cambiar de estado la orden.
+
 ## 2026-12-29 — CNC: código de material por espesor y tipo de vidrio (empavonado, semilla, laminado…)
 - **Qué se hizo:** los vidrios empavonados/semilla/laminado/low-e/control solar ya no se mezclan con el claro del mismo espesor: cada combinación espesor + tipo tiene su propio código de material. Sin código no se exporta (así no se corta un empavonado como claro). La pieza muestra su tipo, se edita con el lápiz, y «Códigos de material» lista también las combinaciones que están en la lista sin código. Los vidrios sueltos de una cotización toman el tipo de su referencia/descripción.
 - **Archivos principales:** `database/migrations/2026_12_29_110000_add_tipo_vidrio_to_cnc_tables.php` (probada en MySQL, idempotente; los códigos 4→2 y 5→4 quedan como «claro»), `app/Services/CncPiezaService.php`, `app/Http/Controllers/CncPiezaController.php`, `vuexy-frontend/src/pages/produccion/cnc.vue`, `tests/Unit/Normalizacion/CncPiezaTest.php`.

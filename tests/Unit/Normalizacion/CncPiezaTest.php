@@ -75,13 +75,49 @@ class CncPiezaTest extends NormalizacionTestCase
         $this->assertSame([[4, 3], [5, 3]], [[$p[0]->espesor_mm, $p[0]->cantidad], [$p[1]->espesor_mm, $p[1]->cantidad]]);
     }
 
-    public function test_empavonado_deja_el_tipo_en_la_nota_y_lo_comprado_no_entra(): void
+    public function test_termo_empavonado_son_dos_vidrios_uno_claro_y_uno_empavonado_y_lo_comprado_no_entra(): void
     {
-        $this->orden(['tipo_vidrio' => 'empavonado']);
+        $this->orden(['tipo_vidrio' => 'empavonado', 'referencia' => 'DVH04+10+04EMP']);
         $this->orden(['es_propio' => false, 'ventana' => 'V2']);
         $this->sync();
-        $this->assertSame(1, CncPieza::count());
-        $this->assertSame('EMPAVONADO', CncPieza::first()->nota);
+        $this->assertSame(2, CncPieza::count());
+        $this->assertSame(1, (int) CncPieza::where('tipo_vidrio', 'claro')->value('cantidad'));
+        $emp = CncPieza::where('tipo_vidrio', 'empavonado')->first();
+        $this->assertSame(1, (int) $emp->cantidad);
+        $this->assertSame('EMPAVONADO', $emp->nota);
+    }
+
+    public function test_cada_vidrio_del_termo_toma_el_tipo_de_su_lado(): void
+    {
+        $caso = fn (string $ref, int $e, int $i) => OrdenTermopanel::make([
+            'referencia' => $ref, 'tipo_vidrio' => 'claro', 'esp_ext_mm' => $e, 'esp_int_mm' => $i, 'cantidad' => 2, 'es_propio' => true]);
+
+        $g = CncPiezaService::gruposDeTermopanel($caso('DVH04+10+06LAM', 4, 6));
+        $this->assertSame([[4, 'claro', 2], [6, 'laminado', 2]], array_map(fn ($x) => [$x['espesor_mm'], $x['tipo'], $x['cantidad']], $g));
+
+        $g = CncPiezaService::gruposDeTermopanel($caso('DVH04SEM+10+06LAM', 4, 6));
+        $this->assertSame(['semilla', 'laminado'], array_column($g, 'tipo'));
+
+        $g = CncPiezaService::gruposDeTermopanel($caso('TP06LAM+10+06LAM', 6, 6)); // los dos iguales: un solo grupo
+        $this->assertCount(1, $g);
+        $this->assertSame([6, 'laminado', 4], [$g[0]['espesor_mm'], $g[0]['tipo'], $g[0]['cantidad']]);
+
+        $g = CncPiezaService::gruposDeTermopanel($caso('DVH04+10+04CL', 4, 4));
+        $this->assertSame([4, 'claro', 4], [$g[0]['espesor_mm'], $g[0]['tipo'], $g[0]['cantidad']]);
+
+        $g = CncPiezaService::gruposDeTermopanel($caso('TP05+12+04 LOWE ARG', 5, 4));
+        $this->assertSame(['claro', 'low-e'], array_column($g, 'tipo'));
+    }
+
+    public function test_tipos_de_vidrios_sueltos(): void
+    {
+        $t = fn ($r, $d) => CncPiezaService::tipoDeSuelto($r, $d);
+        $this->assertSame('claro', $t('CR04CL', 'CRISTAL 4 MM CLARO'));
+        $this->assertSame('templado', $t('TEMP10CL', 'CRISTAL TEMPLADO 10 MM CLARO'));
+        $this->assertSame('saten', $t('CR04SATEN', 'CRISTAL 4 MM SATEN'));
+        $this->assertSame('espejo', $t('ESP04CL', 'ESPEJO 4MM CALRO'));
+        $this->assertSame('laminado', $t('LAM06CL', 'LAMINADO DE SEGURIDAD 3+3 CLARO'));
+        $this->assertSame('semilla', $t('CR04SEM', 'CRISTAL 4 MM SEMILLA'));
     }
 
     public function test_resincronizar_actualiza_lo_pendiente_no_pisa_la_nota_y_no_toca_lo_exportado(): void
@@ -236,27 +272,24 @@ class CncPiezaTest extends NormalizacionTestCase
     public function test_el_empavonado_va_aparte_con_su_codigo_y_sin_codigo_no_se_exporta(): void
     {
         $this->orden(['ventana' => 'V1', 'cantidad' => 2]);
-        $this->orden(['ventana' => 'V6', 'cantidad' => 1, 'tipo_vidrio' => 'empavonado', 'ancho_mm' => 402, 'alto_mm' => 402]);
+        $this->orden(['ventana' => 'V6', 'cantidad' => 1, 'tipo_vidrio' => 'empavonado', 'referencia' => 'DVH04+10+04EMP', 'ancho_mm' => 402, 'alto_mm' => 402]);
         $this->sync();
 
         $this->assertSame('claro', CncPieza::where('ventana', 'V1')->first()->tipo_vidrio);
-        $emp = CncPieza::where('ventana', 'V6')->first();
-        $this->assertSame('empavonado', $emp->tipo_vidrio);
+        $emp = CncPieza::where('ventana', 'V6')->where('tipo_vidrio', 'empavonado')->first();
+        $this->assertNotNull($emp);
 
         $ids = CncPieza::pluck('id')->all();
         $r = app(CncPiezaService::class)->filasParaArchivo($ids);
-        $this->assertCount(1, $r['omitidas']); // empavonado sin código: no se corta como claro
-        $this->assertSame('V6', $r['omitidas'][0]->ventana);
-        $this->assertCount(2, $r['filas']);    // cabecera + V1
-        $this->assertSame(2, $r['filas'][1][5]);
+        $this->assertCount(1, $r['omitidas']); // el vidrio empavonado sin código no se corta como claro
+        $this->assertSame('empavonado', $r['omitidas'][0]->tipo_vidrio);
+        $this->assertCount(3, $r['filas']);    // cabecera + V1 + el vidrio claro de V6
 
         app(\App\Http\Controllers\CncPiezaController::class)->guardarMaterial(
             Request::create('/x', 'PUT', ['codigo' => 7, 'tipo_vidrio' => 'empavonado']), 4);
         $r = app(CncPiezaService::class)->filasParaArchivo($ids);
         $this->assertCount(0, $r['omitidas']);
-        $codigos = array_column(array_slice($r['filas'], 1), 5, 4);
-        $this->assertSame(7, $codigos['V6']);
-        $this->assertSame(2, $codigos['V1']); // el claro de 4 mm sigue con su código
+        $this->assertSame([2, 2, 7], array_map(fn ($f) => $f[5], array_slice($r['filas'], 1))); // claros con 2, el empavonado con 7
         $this->assertSame(1, DB::table('cnc_materiales')->where('espesor_mm', 4)->where('tipo_vidrio', 'claro')->count());
     }
 }
