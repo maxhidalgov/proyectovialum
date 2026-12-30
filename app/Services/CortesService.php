@@ -346,6 +346,28 @@ class CortesService
                     ];
                 }
 
+            // ── Corredera Andes (tipo 46) ──────────────────────────
+            // Medidas verificadas contra la pauta de corte de Winperfil (#305). Mismas
+            // fórmulas que CalculoVentanaService::calcularCorrederaAndes.
+            case 46:
+                $anchoHoja = ($x / 2) + 2.4;
+                $altoHoja  = $y - 62.6;
+                $jqAndes   = $tipoVidrio == 1 ? 95 : 96;
+                return [
+                    ['producto_id'=>98,'largo_mm'=>$x+5,             'cant'=>2,'posicion'=>'Marco horizontal','angulo_izq'=>45,'angulo_der'=>45],
+                    ['producto_id'=>98,'largo_mm'=>$y+5,             'cant'=>2,'posicion'=>'Marco vertical','angulo_izq'=>45,'angulo_der'=>45],
+                    ['producto_id'=>94,'largo_mm'=>$anchoHoja,       'cant'=>4,'posicion'=>'Hoja horizontal','angulo_izq'=>45,'angulo_der'=>45],
+                    ['producto_id'=>94,'largo_mm'=>$altoHoja,        'cant'=>4,'posicion'=>'Hoja vertical','angulo_izq'=>45,'angulo_der'=>45],
+                    ['producto_id'=>$jqAndes,'largo_mm'=>$anchoHoja-109,'cant'=>4,'posicion'=>'Junquillo horizontal','angulo_izq'=>45,'angulo_der'=>45],
+                    ['producto_id'=>$jqAndes,'largo_mm'=>$altoHoja-109, 'cant'=>4,'posicion'=>'Junquillo vertical','angulo_izq'=>45,'angulo_der'=>45],
+                    ['producto_id'=>101,'largo_mm'=>$y-67.7,         'cant'=>2,'posicion'=>'Traslapo','angulo_izq'=>90,'angulo_der'=>90],
+                    ['producto_id'=>103,'largo_mm'=>$anchoHoja-129,  'cant'=>4,'posicion'=>'Refuerzo hoja horizontal','angulo_izq'=>90,'angulo_der'=>90],
+                    ['producto_id'=>103,'largo_mm'=>$altoHoja-129,   'cant'=>4,'posicion'=>'Refuerzo hoja vertical','angulo_izq'=>90,'angulo_der'=>90],
+                    ['producto_id'=>104,'largo_mm'=>$x-80,           'cant'=>2,'posicion'=>'Refuerzo marco horizontal','angulo_izq'=>90,'angulo_der'=>90],
+                    ['producto_id'=>104,'largo_mm'=>$y-80,           'cant'=>2,'posicion'=>'Refuerzo marco vertical','angulo_izq'=>90,'angulo_der'=>90],
+                    ['producto_id'=>51,'largo_mm'=>$x-89,            'cant'=>2,'posicion'=>'Riel','angulo_izq'=>90,'angulo_der'=>90],
+                ];
+
             // ── Corredera Sliding S60 (tipo 3) ─────────────────────
             case 3:
                 return [

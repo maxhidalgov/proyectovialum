@@ -9,6 +9,11 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-30 — Corredera Andes: fórmulas corregidas contra Winperfil y hoja de cortes
+- **Qué se hizo:** `calcularCorrederaAndes` tenía el ancho de hoja 36 mm corto (`ancho/2 − 34`; correcto `ancho/2 + 2,4`, las hojas se traslapan), el refuerzo de hoja −117 (correcto −129) y traslapo/refuerzo de marco con 1 mm de diferencia. Vidrio, junquillo y refuerzos salían mal por arrastre. Se verificó contra la pauta de corte de Winperfil de la #305 (1200×1000 y 900×600, coinciden). Además `CortesService` ahora tiene el caso 46 (Andes) para la hoja de cortes.
+- **Archivos principales:** app/Services/CalculoVentanaService.php, app/Services/CortesService.php.
+- **Pendiente / ojo con:** las cotizaciones Andes ya guardadas no cambian solas; al editarlas/guardarlas el costo sube un poco (más metros de hoja y vidrio). Accesorios no se compararon línea a línea.
+
 ## 2026-12-29 — Factura de anticipo/saldo: línea sin el prefijo «Anticipo 82,7% —»
 - **Qué se hizo:** la línea del documento parcial ya no antepone «Anticipo N% — »; muestra solo la glosa (o «Según cotización #N»). La nota al pie automática («Anticipo N% sobre cotización…») ahora es opcional: checkbox en el modal de emisión, apagado por defecto (`nota_auto`).
 - **Archivos principales:** app/Http/Controllers/BsaleController.php, vuexy-frontend/src/components/facturacion/ModalBsale.vue.

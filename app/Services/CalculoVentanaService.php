@@ -3562,21 +3562,26 @@ protected static function calcularVentanaCompuestaBay($ventanaOriginal, $seccion
             ];
         };
 
+        // Fórmulas verificadas contra Winperfil (cotización #305, dic-2026): las hojas se
+        // traslapan, por eso el ancho de hoja es ancho/2 + 2,4 (antes ancho/2 − 34, 36 mm corto).
+        $anchoHoja = ($ancho / 2) + 2.4;
+        $altoHoja  = $alto - 62.6;
+
         $addLinea(98, 2 * $cantidad, $ancho + 5);
         $addLinea(98, 2 * $cantidad, $alto + 5);
-        $addLinea(94, 4 * $cantidad, (($ancho / 2) - 88 + 16 + 33 + 5));
-        $addLinea(94, 4 * $cantidad, $alto - 44 - 44 + 20 + 5);
-        $addLinea($idJunquillo, 4 * $cantidad, (($ancho / 2) - 88 + 16 + 33 + 5) - 109);
-        $addLinea($idJunquillo, 4 * $cantidad, ($alto - 44 - 44 + 20 + 5) - 109);
-        $addLinea(101, 2 * $cantidad, ($alto - 44 - 44 + 20 + 5 - 6));
-        $addLinea(103, 4 * $cantidad, (($ancho / 2) - 88 + 16 + 33 + 5) - 117);
-        $addLinea(103, 4 * $cantidad, ($alto - 44 - 44 + 20 + 5) - 117);
-        $addLinea(104, 2 * $cantidad, $ancho + 5 - 84);
-        $addLinea(104, 2 * $cantidad, $alto + 5 - 84);
+        $addLinea(94, 4 * $cantidad, $anchoHoja);
+        $addLinea(94, 4 * $cantidad, $altoHoja);
+        $addLinea($idJunquillo, 4 * $cantidad, $anchoHoja - 109);
+        $addLinea($idJunquillo, 4 * $cantidad, $altoHoja - 109);
+        $addLinea(101, 2 * $cantidad, $alto - 67.7);
+        $addLinea(103, 4 * $cantidad, $anchoHoja - 129);
+        $addLinea(103, 4 * $cantidad, $altoHoja - 129);
+        $addLinea(104, 2 * $cantidad, $ancho - 80);
+        $addLinea(104, 2 * $cantidad, $alto - 80);
         $addLinea(51, 2 * $cantidad, $ancho - 44 - 44 - 1);
 
-        $anchoVidrio = max(0, ($ancho / 2) - 88 + 16 + 33 + 5 - 109 - 6);
-        $altoVidrio  = max(0, ($alto - 44 - 44 + 20 + 5) - 109 - 6);
+        $anchoVidrio = max(0, $anchoHoja - 109 - 6);
+        $altoVidrio  = max(0, $altoHoja - 109 - 6);
         $areaVidrio  = ($anchoVidrio / 1000) * ($altoVidrio / 1000);
         self::registrarVidrio($anchoVidrio, $altoVidrio, $hojasTotales * $cantidad, $productoVidrioId, $proveedorVidrioId);
 
