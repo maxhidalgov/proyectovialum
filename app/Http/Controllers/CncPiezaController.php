@@ -157,7 +157,7 @@ class CncPiezaController extends Controller
                 ->update(['estado' => 'exportada', 'exportada_at' => now(), 'exportada_por' => Auth::id()]);
         }
 
-        $nombre = 'CNC_' . now()->format('Ymd_His') . '.' . $d['formato'];
+        $nombre = 'cnc' . now()->format('dmY') . '.' . $d['formato'];
         $contenido = $d['formato'] === 'xls' ? $servicio->xls($r['filas']) : $servicio->csv($r['filas']);
         $tipo = $d['formato'] === 'xls' ? 'application/vnd.ms-excel' : 'text/csv; charset=ISO-8859-1';
 

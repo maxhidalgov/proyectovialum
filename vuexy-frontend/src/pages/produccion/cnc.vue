@@ -298,7 +298,9 @@ async function exportar(formato) {
     const url = window.URL.createObjectURL(new Blob([res.data]))
     const a = document.createElement('a')
     a.href = url
-    a.setAttribute('download', `CNC_${new Date().toISOString().slice(0, 10)}.${formato}`)
+    const hoy = new Date()
+    const ddmmaaaa = String(hoy.getDate()).padStart(2, '0') + String(hoy.getMonth() + 1).padStart(2, '0') + hoy.getFullYear()
+    a.setAttribute('download', `cnc${ddmmaaaa}.${formato}`) // el importador de la CNC pide nombres tipo cnc30122026
     document.body.appendChild(a)
     a.click()
     a.remove()

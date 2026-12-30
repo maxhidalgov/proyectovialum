@@ -14,6 +14,11 @@ Entradas más recientes arriba. Formato:
 - **Archivos principales:** app/Services/CalculoVentanaService.php, app/Services/CortesService.php.
 - **Pendiente / ojo con:** las cotizaciones Andes ya guardadas no cambian solas; al editarlas/guardarlas el costo sube un poco (más metros de hoja y vidrio). Accesorios no se compararon línea a línea.
 
+## 2026-12-30 — Corte de vidrio (CNC): el archivo exportado se llama cncDDMMAAAA
+- **Qué se hizo:** el importador de la máquina no tomaba el nombre `CNC_2026-12-30.xls`; ahora el archivo se descarga como `cnc30122026.xls` / `.csv` (fecha local del navegador, sin separadores). Mismo nombre en el encabezado del backend.  
+- **Archivos principales:** vuexy-frontend/src/pages/produccion/cnc.vue, app/Http/Controllers/CncPiezaController.php.
+- **Pendiente / ojo con:** dos exportaciones el mismo día generan el mismo nombre (el navegador agrega «(1)»; hay que renombrarlo). Requiere reconstruir el frontend.
+
 ## 2026-12-29 — Factura de anticipo/saldo: línea sin el prefijo «Anticipo 82,7% —»
 - **Qué se hizo:** la línea del documento parcial ya no antepone «Anticipo N% — »; muestra solo la glosa (o «Según cotización #N»). La nota al pie automática («Anticipo N% sobre cotización…») ahora es opcional: checkbox en el modal de emisión, apagado por defecto (`nota_auto`).
 - **Archivos principales:** app/Http/Controllers/BsaleController.php, vuexy-frontend/src/components/facturacion/ModalBsale.vue.
