@@ -88,8 +88,38 @@ class RecetaCostoProductoTest extends NormalizacionTestCase
         $this->assertSame(8200, $r['costo_nuevo']);
         $this->assertSame(8200, (int) DB::table('producto_color_proveedor')->where('id', $this->pcpVialumId)->value('costo'));
         $this->assertSame($otros, DB::table('producto_color_proveedor')->where('id', '!=', $this->pcpVialumId)->get()->toJson());   // Digosa y el cristal intactos
-        $this->assertSame($lista, DB::table('lista_precios')->get()->toJson());                                                    // la lista de precios no se toca
+        $this->assertSame($lista, DB::table('lista_precios')->get()->toJson());                                                    // una fila de la lista NO enlazada a esa combinación no se toca
         $this->assertSame(1, (int) DB::table('producto_color_proveedor')->where('id', $this->pcpVialumId)->value('receta_termopanel_numero'));
+    }
+
+    public function test_aplicar_actualiza_la_fila_de_la_lista_enlazada_y_mantiene_su_margen(): void
+    {
+        $this->asignarReceta();
+        $filaVialum = DB::table('lista_precios')->insertGetId(['producto_id' => $this->termoId, 'producto_color_proveedor_id' => $this->pcpVialumId, 'precio_costo' => 28000, 'margen' => 50, 'precio_venta' => 56000]);
+        $filaDigosa = DB::table('lista_precios')->insertGetId(['producto_id' => $this->termoId, 'producto_color_proveedor_id' => $this->pcpDigosaId, 'precio_costo' => 42800, 'margen' => 50, 'precio_venta' => 85600]);
+        $digosaAntes = DB::table('lista_precios')->where('id', $filaDigosa)->get()->toJson();
+
+        // La vista (solo lectura) ya muestra el precio de venta que quedaría.
+        $v = $this->ctrl()->vista($this->pcpVialumId)->getData(true)['data'];
+        $this->assertCount(1, $v['lista']);
+        $this->assertSame(16400, $v['lista'][0]['venta_nueva']);
+        $this->assertSame(56000, (int) DB::table('lista_precios')->where('id', $filaVialum)->value('precio_venta'));
+
+        $this->ctrl()->aplicar($this->pcpVialumId);
+        $fila = DB::table('lista_precios')->where('id', $filaVialum)->first();
+        $this->assertSame(8200, (int) $fila->precio_costo);
+        $this->assertSame(16400, (int) $fila->precio_venta);          // 8.200 ÷ (1 − 0,50)
+        $this->assertSame(50, (int) $fila->margen);                    // el margen elegido no cambia
+        $this->assertSame($digosaAntes, DB::table('lista_precios')->where('id', $filaDigosa)->get()->toJson());   // la fila de Digosa queda igual
+    }
+
+    public function test_un_margen_invalido_deja_el_precio_de_venta_como_estaba(): void
+    {
+        $this->asignarReceta();
+        $fila = DB::table('lista_precios')->insertGetId(['producto_id' => $this->termoId, 'producto_color_proveedor_id' => $this->pcpVialumId, 'precio_costo' => 28000, 'margen' => 100, 'precio_venta' => 56000]);
+        $this->ctrl()->aplicar($this->pcpVialumId);
+        $this->assertSame(56000, (int) DB::table('lista_precios')->where('id', $fila)->value('precio_venta'));
+        $this->assertSame(8200, (int) DB::table('lista_precios')->where('id', $fila)->value('precio_costo'));
     }
 
     public function test_el_costo_queda_fijo_hasta_que_se_vuelve_a_actualizar(): void

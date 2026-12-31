@@ -9,6 +9,13 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-31 — Termopanel con receta: «Actualizar costo desde la receta» también deja al día la lista de precios
+- **Qué se hizo:** al confirmar el costo nuevo, las filas de `lista_precios` enlazadas a esa combinación (`producto_color_proveedor_id`) toman `precio_costo` = costo nuevo y `precio_venta` = costo ÷ (1 − margen de la fila), redondeado al peso; el margen no cambia. Las filas de otros proveedores (ej. Digosa) no se tocan. El diálogo muestra antes de confirmar el costo y la venta neta de cada fila. Margen 100 % o más: el precio de venta queda como estaba.
+- **Archivos principales:** `app/Services/RecetaCostoProductoService.php`, `vuexy-frontend/src/pages/productos/ProductoForm.vue`, `tests/Unit/Normalizacion/RecetaCostoProductoTest.php` (188 tests OK).
+- **Pendiente / ojo con:** NO publicado (construido en la rama feat/termopanel-excel; falta reconstruir el frontend y autorización). Verificado por SELECT en producción que la fila 24 de la lista (Vialum, margen 50 %) está enlazada a la combinación 65 y la 23 (Digosa) a la 64. Si una fila de la lista no tiene `producto_color_proveedor_id`, no se actualiza. Venta Express no manda termopaneles al listado de órdenes (se agregan a mano o desde una cotización).
+
+---
+
 ## 2026-12-31 — Cotizaciones: historial del precio, precio original, restablecer y ajuste en neto o bruto
 - **Qué se hizo:** (1) Cada cambio del total de una cotización hecha en la app queda en el historial (fecha, usuario, total anterior → nuevo; si fue «Ajuste de precio» también si se escribió neto o bruto y el valor). (2) El primer ajuste guarda el precio original de cada línea y aparece «Precio original» con botón «Restablecer a precio original» (en la cotización y en el cotizador); no aplica a Winperfil (ahí sigue «Desbloquear precio») ni a facturadas. (3) El ajuste de total del cotizador tiene selector Neto / Bruto (con IVA); se guarda siempre en neto y la última línea absorbe el redondeo para que el total quede exacto. (4) cotizacion-ver: el botón «Materiales y costos» ya no revienta la página mientras carga (parámetro id indefinido).
 - **Archivos principales:** app/Services/PrecioOriginalService.php, CotizacionController (store/update/restablecerPrecio), Cotizacion/CotizacionModificacion, migración 2026_12_31_100000, routes/api.php, cotizador/index.vue, cotizacion-ver.vue, tests/Unit/Precios/HistorialPrecioTest.php.

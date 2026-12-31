@@ -279,7 +279,15 @@
           <v-alert v-if="vistaCosto.estado === 'provisional'" type="warning" variant="tonal" density="compact" class="mb-2">
             La receta es PROVISIONAL (tiene supuestos sin confirmar): el costo puede cambiar cuando los confirmes.
           </v-alert>
-          <div class="text-caption">Solo cambia el costo de esta combinación. Los precios de la lista de precios no se modifican.</div>
+          <div v-if="vistaCosto.lista?.length" class="mb-2">
+            <div class="font-weight-medium">Lista de precios (se mantiene el margen de cada fila):</div>
+            <div v-for="f in vistaCosto.lista" :key="f.id">
+              Margen {{ f.margen }} % · costo ${{ f.costo_antes.toLocaleString('es-CL') }} → <span class="text-primary">${{ vistaCosto.costo_nuevo.toLocaleString('es-CL') }}</span>
+              · venta neta ${{ f.venta_antes.toLocaleString('es-CL') }} → <span class="text-primary">${{ f.venta_nueva.toLocaleString('es-CL') }}</span>
+            </div>
+          </div>
+          <div v-else class="text-caption mb-1">Esta combinación no tiene una fila enlazada en la lista de precios: la lista no cambia.</div>
+          <div class="text-caption">Cambia el costo de esta combinación y las filas de la lista de precios enlazadas a ella. Las de otros proveedores no se tocan.</div>
         </v-card-text>
         <v-card-actions>
           <v-spacer />
@@ -406,7 +414,7 @@
       const { data } = await api.post(`api/productos/combinaciones/${comboCosto.value.id}/costo-receta`)
       comboCosto.value.costo = data.data.costo_nuevo
       dialogoCosto.value = false
-      showSnackbar(`Costo actualizado: $${data.data.costo_nuevo.toLocaleString('es-CL')} por m²`)
+      showSnackbar(`Costo actualizado: $${data.data.costo_nuevo.toLocaleString('es-CL')} por m²${data.data.lista?.length ? ' y lista de precios al día' : ''}`)
       await cargarProductos()
     } catch (e) {
       showSnackbar(e?.response?.data?.errors?.receta?.[0] ?? 'No se pudo guardar el costo.', 'error')
