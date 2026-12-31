@@ -55,6 +55,8 @@ class VentaExpressController extends Controller
             // Color legacy: vía producto_color_proveedor cuando la lista no tiene color_id directo
             ->leftJoin('producto_color_proveedor as pcp', 'pcp.id', '=', 'lp.producto_color_proveedor_id')
             ->leftJoin('colores as c2', 'c2.id', '=', 'pcp.color_id')
+            // Proveedor de la combinación enlazada (dato INTERNO para no equivocarse al elegir; no va en el documento)
+            ->leftJoin('proveedors as prv', 'prv.id', '=', 'pcp.proveedor_id')
             ->where('lp.activo', 1)
             ->where('lp.precio_venta', '>', 0)
             ->where(function ($outer) use ($palabras) {
@@ -71,7 +73,7 @@ class VentaExpressController extends Controller
             ->get(['lp.id', 'p.id as producto_id', 'p.nombre as producto',
                    DB::raw('COALESCE(c.nombre, c2.nombre) as color'),
                    DB::raw('COALESCE(c.id, c2.id) as color_id'),
-                   'p.controla_stock',
+                   'p.controla_stock', 'prv.nombre as proveedor',
                    'lp.precio_venta', 'lp.precio_costo', 'p.tipo_producto_id']);
 
         // tipos 1, 2 y 7 = cristales/vidrios → se venden por m²
@@ -103,6 +105,9 @@ class VentaExpressController extends Controller
                 'precio_venta' => (float) $r->precio_venta,
                 'costo'        => (float) $r->precio_costo, // para controlar margen mínimo al vender
                 'es_vidrio'    => in_array((int) $r->tipo_producto_id, $tiposVidrio, true),
+                // Interno (solo pantalla): de qué proveedor es la fila y si es fabricación propia (Vialum)
+                'proveedor'    => $r->proveedor ?: null,
+                'es_propio'    => $r->proveedor ? stripos($r->proveedor, 'vialum') !== false : false,
                 // null = no controla stock; número = unidades disponibles
                 'stock'        => $controla ? ($stockMap[$key] ?? 0) : null,
             ];

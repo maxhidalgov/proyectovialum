@@ -9,6 +9,13 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-31 — Venta Express: indicador interno de proveedor en los vidrios
+- **Qué se hizo:** la búsqueda de Venta Express (y la cotización rápida, mismo componente) devuelve `proveedor` y `es_propio` (Vialum = fabricación propia) de la fila de la lista de precios. En pantalla se ve en el desplegable («PROPIO (Vialum)» / «PROVEEDOR (Digosa)»), en una etiqueta de la línea y en el diálogo de medidas. Solo vidrios. El nombre de la línea (lo que va al documento, a Bsale y al PDF) no cambia.
+- **Archivos principales:** `app/Http/Controllers/VentaExpressController.php` (`buscarProductos`), `vuexy-frontend/src/components/documentos/DocumentoExpress.vue`, `tests/Unit/Normalizacion/VentaExpressProveedorTest.php` (189 tests OK).
+- **Pendiente / ojo con:** NO publicado; sin probar en el navegador. Solo aparece si la fila de la lista tiene `producto_color_proveedor_id` (las dos del termopanel 4+10+4 lo tienen).
+
+---
+
 ## 2026-12-31 — Termopanel con receta: «Actualizar costo desde la receta» también deja al día la lista de precios
 - **Qué se hizo:** al confirmar el costo nuevo, las filas de `lista_precios` enlazadas a esa combinación (`producto_color_proveedor_id`) toman `precio_costo` = costo nuevo y `precio_venta` = costo ÷ (1 − margen de la fila), redondeado al peso; el margen no cambia. Las filas de otros proveedores (ej. Digosa) no se tocan. El diálogo muestra antes de confirmar el costo y la venta neta de cada fila. Margen 100 % o más: el precio de venta queda como estaba.
 - **Archivos principales:** `app/Services/RecetaCostoProductoService.php`, `vuexy-frontend/src/pages/productos/ProductoForm.vue`, `tests/Unit/Normalizacion/RecetaCostoProductoTest.php` (188 tests OK).

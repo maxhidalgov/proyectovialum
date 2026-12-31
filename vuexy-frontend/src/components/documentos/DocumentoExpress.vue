@@ -166,7 +166,7 @@ function agregarProducto(p) {
     medidas.value = { show: true, producto: p, ancho: null, alto: null, piezas: 1, pulido: false }
     return
   }
-  items.value.push({ nombre: p.nombre, cantidad: 1, precio: p.precio_venta, costo: p.costo, descuento: optDesc.value ? descuentoCliente() : 0, producto_id: p.producto_id, stock: p.stock, es_vidrio: false })
+  items.value.push({ nombre: p.nombre, cantidad: 1, precio: p.precio_venta, costo: p.costo, descuento: optDesc.value ? descuentoCliente() : 0, producto_id: p.producto_id, stock: p.stock, es_vidrio: false, proveedor: p.proveedor, es_propio: p.es_propio })
 }
 function agregarManual() {
   items.value.push({ nombre: 'Nuevo ítem', cantidad: 1, precio: 0, costo: 0, descuento: 0, producto_id: null, es_vidrio: false })
@@ -192,7 +192,7 @@ function confirmarMedidas() {
   items.value.push({
     nombre: m.producto.nombre + (m.pulido ? ' · con pulido' : '') + ` (${m.ancho}×${m.alto}mm ×${m.piezas})`,
     cantidad: m2Calc.value, precio: precioM2.value, costo: m.producto.costo, descuento: optDesc.value ? descuentoCliente() : 0,
-    producto_id: m.producto.producto_id, es_vidrio: true,
+    producto_id: m.producto.producto_id, es_vidrio: true, proveedor: m.producto.proveedor, es_propio: m.producto.es_propio,
     ancho: m.ancho, alto: m.alto, piezas: m.piezas, pulido: m.pulido,
   })
   medidas.value.show = false
@@ -561,6 +561,8 @@ function nuevaCotizacion() {
                 :readonly="it.es_vidrio" class="font-weight-medium" />
               <div class="d-flex align-center gap-2 px-3">
                 <VChip v-if="it.es_vidrio" size="x-small" color="primary" variant="tonal" label>VIDRIO · m²</VChip>
+                <VChip v-if="it.proveedor && it.es_vidrio" size="x-small" :color="it.es_propio ? 'success' : 'warning'" variant="tonal" label
+                  title="Dato interno: no aparece en el documento">{{ it.es_propio ? 'PROPIO · ' : 'PROVEEDOR · ' }}{{ it.proveedor }}</VChip>
                 <span v-if="margen(it) !== null" class="text-caption"
                   :class="margen(it) < MARGEN_MIN ? 'text-error font-weight-bold' : 'text-medium-emphasis'">
                   margen {{ Math.round(margen(it) * 100) }}%
@@ -590,7 +592,7 @@ function nuevaCotizacion() {
             >
               <template #item="{ props: p, item }">
                 <VListItem v-bind="p" :title="item.raw.nombre"
-                  :subtitle="CLP(item.raw.precio_venta) + (item.raw.es_vidrio ? ' /m²' : '') + (item.raw.stock != null ? ' · ' + (item.raw.stock > 0 ? item.raw.stock + ' disp.' : 'sin stock') : '')" />
+                  :subtitle="CLP(item.raw.precio_venta) + (item.raw.es_vidrio ? ' /m²' : '') + (item.raw.proveedor && item.raw.es_vidrio ? ' · ' + (item.raw.es_propio ? 'PROPIO (' : 'PROVEEDOR (') + item.raw.proveedor + ')' : '') + (item.raw.stock != null ? ' · ' + (item.raw.stock > 0 ? item.raw.stock + ' disp.' : 'sin stock') : '')" />
               </template>
               <template #no-data>
                 <div class="px-4 py-2 text-caption text-medium-emphasis">{{ prodSearch ? 'Sin productos' : 'Escribe para buscar productos…' }}</div>
@@ -722,7 +724,7 @@ function nuevaCotizacion() {
       <VCard>
         <VCardItem>
           <VCardTitle>Medidas del vidrio</VCardTitle>
-          <VCardSubtitle>{{ medidas.producto?.nombre }}</VCardSubtitle>
+          <VCardSubtitle>{{ medidas.producto?.nombre }}<span v-if="medidas.producto?.proveedor"> · {{ medidas.producto.es_propio ? 'PROPIO' : 'PROVEEDOR' }} ({{ medidas.producto.proveedor }})</span></VCardSubtitle>
         </VCardItem>
         <VCardText>
           <VRow>
