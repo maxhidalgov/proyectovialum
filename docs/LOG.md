@@ -9,6 +9,11 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-30 — Cotizaciones: no se guarda una ventana con costo pero precio $0
+- **Qué se hizo:** `CotizacionController::store/update` rechazan (422, mensaje con la ventana afectada) una ventana con costo > 0 y precio 0, que dejaba el total sin esa línea (caso cot. #305, V2 en $0 tras editar y «Ajustar precio»). 3 tests.
+- **Archivos principales:** app/Http/Controllers/CotizacionController.php, tests/Unit/Precios/EditarDuplicarCotizacionTest.php.
+- **Pendiente / ojo con:** solo backend (sin migración ni rebuild). Falta explicar por qué la V2 quedó en 0 (revisión de los modales de ventana en curso). La #305 en producción sigue con la V2 en 0 hasta corregirla a mano.
+
 ## 2026-12-30 — Agente cotizador, etapa 2: set de evaluación (17 casos reales)
 - **Qué se hizo:** 17 casos (5 ventas reales + 12 cotizaciones en Evaluación, 31 ventanas, 8 tipos) con el pedido en lenguaje natural, lo que el agente debe entender y el precio de referencia. Datos sacados de producción con SELECT autorizados, sin datos de clientes.
 - **Archivos principales:** tests/Evaluacion/agente_cotizador_casos.json, tests/Evaluacion/README.md.

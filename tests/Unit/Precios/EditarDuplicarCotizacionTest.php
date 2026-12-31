@@ -307,4 +307,52 @@ class EditarDuplicarCotizacionTest extends PreciosVentanaTestCase
         $orig->update(['estado_cotizacion_id' => EstadoCotizacion::create(['nombre' => 'Aprobada'])->id]);
         $this->assertSame(403, $this->ctrl()->duplicar($orig->id)->getStatusCode());
     }
+
+    public function test_update_no_guarda_una_ventana_con_costo_y_precio_cero(): void
+    {
+        $c = $this->crearNormal();
+        $antes = $this->sumaGuardada($c->id);
+        $ventanas = $c->ventanas->map(fn($v) => [
+            'id' => $v->id, 'tipo_ventana_id' => $v->tipo_ventana_id, 'ancho' => $v->ancho, 'alto' => $v->alto, 'color_id' => 1,
+            'producto_vidrio_proveedor_id' => null, 'costo' => $v->costo, 'precio' => $v->precio, 'cantidad' => $v->cantidad, 'tipo_vidrio' => 1,
+        ])->all();
+        $ventanas[1]['precio'] = 0; // la V2 conserva su costo pero perdió el precio
+
+        $r = $this->ctrl()->update($this->peticionEdicion($c, ['ventanas' => $ventanas]), $c->id);
+
+        $this->assertSame(422, $r->getStatusCode());
+        $this->assertStringContainsString('V2', $r->getData()->message);
+        $this->assertEquals($antes, $this->sumaGuardada($c->id), 'no debe tocar las ventanas guardadas');
+    }
+
+    public function test_update_acepta_ventana_con_precio_y_ventana_sin_costo_ni_precio(): void
+    {
+        $c = $this->crearNormal();
+        $ventanas = $c->ventanas->map(fn($v) => [
+            'id' => $v->id, 'tipo_ventana_id' => $v->tipo_ventana_id, 'ancho' => $v->ancho, 'alto' => $v->alto, 'color_id' => 1,
+            'producto_vidrio_proveedor_id' => null, 'costo' => $v->costo, 'precio' => $v->precio, 'cantidad' => $v->cantidad, 'tipo_vidrio' => 1,
+        ])->all();
+        $ventanas[] = ['tipo_ventana_id' => 3, 'ancho' => 900, 'alto' => 700, 'color_id' => 1, 'producto_vidrio_proveedor_id' => null, 'costo' => 0, 'precio' => 0, 'cantidad' => 1, 'tipo_vidrio' => 1];
+
+        $r = $this->ctrl()->update($this->peticionEdicion($c, ['ventanas' => $ventanas]), $c->id);
+
+        $this->assertNotSame(422, $r->getStatusCode());
+    }
+
+    public function test_store_no_crea_la_cotizacion_si_una_ventana_trae_costo_y_precio_cero(): void
+    {
+        $antes = Cotizacion::count();
+        $req = Request::create('/', 'POST', [
+            'cliente_id' => 1, 'vendedor_id' => 1, 'fecha' => '2026-12-30', 'estado_cotizacion_id' => 1,
+            'ventanas' => [
+                ['tipo_ventana_id' => 3, 'ancho' => 1200, 'alto' => 1000, 'cantidad' => 5, 'costo' => 466760, 'precio' => 1063025],
+                ['tipo_ventana_id' => 3, 'ancho' => 900, 'alto' => 700, 'cantidad' => 1, 'costo' => 65322, 'precio' => 0],
+            ],
+        ]);
+
+        $r = $this->ctrl()->store($req);
+
+        $this->assertSame(422, $r->getStatusCode());
+        $this->assertSame($antes, Cotizacion::count());
+    }
 }

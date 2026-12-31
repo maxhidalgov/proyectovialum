@@ -41,6 +41,10 @@ class CotizacionController extends Controller
 
 public function store(Request $request)
 {
+    if ($sinPrecio = $this->ventanasSinPrecio($request->ventanas)) {
+        return $this->respuestaVentanasSinPrecio($sinPrecio);
+    }
+
     try {
         DB::beginTransaction();
 
@@ -315,6 +319,41 @@ public function store(Request $request)
     /**
      * Update the specified resource in storage.
      */
+    /**
+     * Ventanas que traen costo pero precio 0 (una ventana recalculada a medias, un ajuste de precio sobre una línea ya en 0, etc.).
+     * Guardarlas dejaría el total sin esa línea (la ventana saldría gratis). Devuelve «V2 (tipo, ancho×alto)» por cada una.
+     */
+    private function ventanasSinPrecio($ventanas): array
+    {
+        if (!is_array($ventanas)) {
+            return [];
+        }
+
+        $res = [];
+        foreach (array_values($ventanas) as $i => $v) {
+            if (!is_array($v)) {
+                continue;
+            }
+            $costo  = (float) ($v['costo'] ?? 0);
+            $precio = (float) ($v['precio'] ?? 0);
+            if ($costo > 0 && $precio <= 0) {
+                $res[] = 'V' . ($i + 1) . ' (' . ($v['ancho'] ?? '?') . '×' . ($v['alto'] ?? '?') . ' mm)';
+            }
+        }
+
+        return $res;
+    }
+
+    private function respuestaVentanasSinPrecio(array $ventanas)
+    {
+        return response()->json([
+            'success' => false,
+            'message' => 'No se guardó: ' . (count($ventanas) === 1 ? 'la ventana ' : 'las ventanas ') . implode(', ', $ventanas)
+                . ' tiene costo pero precio $0, y el total quedaría sin ' . (count($ventanas) === 1 ? 'ella' : 'ellas')
+                . '. Edita la ventana para que recalcule el precio y vuelve a guardar.',
+        ], 422);
+    }
+
     public function update(Request $request, $id)
     {
         $cotizacion = Cotizacion::with(['ventanas', 'detalles'])->findOrFail($id);
@@ -332,6 +371,10 @@ public function store(Request $request)
         // Sin la lista de ventanas el guardado borraría todas las ventanas o fallaría a mitad de camino.
         if (!$request->has('ventanas') || !is_array($request->ventanas)) {
             return response()->json(['message' => 'Falta la lista de ventanas (puede ir vacía).'], 422);
+        }
+
+        if ($sinPrecio = $this->ventanasSinPrecio($request->ventanas)) {
+            return $this->respuestaVentanasSinPrecio($sinPrecio);
         }
 
         DB::transaction(function () use ($request, $cotizacion) {
