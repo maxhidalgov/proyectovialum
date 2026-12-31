@@ -24,6 +24,9 @@ class OrdenTermopanelService
 {
     public const DESCUENTO_SEPARADOR_MM = 25;
 
+    /** Colores de separador que se pueden elegir al vender (los mismos que usa la tabla de colores). */
+    public const SEPARADORES = ['MATE', 'BRONCE CLARO', 'BRONCE OSCURO'];
+
     private string $baseUrl;
     private int $empresa;
 
@@ -402,6 +405,52 @@ class OrdenTermopanelService
         return $lineas;
     }
 
+    /**
+     * Termopaneles propios de una venta de mostrador (Venta Express): línea de vidrio con medidas y producto
+     * Vialum con receta (la verdad se revisa aquí, no se confía en lo que mande la pantalla). Se llama una sola vez al
+     * emitir/guardar; si se repite no duplica (la clave identifica la línea de ese documento o cotización).
+     *
+     * @param array<int,array> $items  líneas de la venta: pcp_id, ancho, alto, piezas, separador
+     * @return array{creadas:int, omitidas:int}
+     */
+    public function desdeVenta(array $items, ?int $cotizacionId, ?int $documentoId, ?string $cliente, ?string $nota = null): array
+    {
+        $res = ['creadas' => 0, 'omitidas' => 0];
+        $ref = $cotizacionId ? "C{$cotizacionId}" : "D{$documentoId}";
+
+        foreach (array_values($items) as $i => $it) {
+            $ancho  = (int) round((float) ($it['ancho'] ?? 0));
+            $alto   = (int) round((float) ($it['alto'] ?? 0));
+            $piezas = (int) ($it['piezas'] ?? 0);
+            if (empty($it['pcp_id']) || $ancho <= 0 || $alto <= 0 || $piezas <= 0) {
+                continue;
+            }
+            $pcp = ProductoColorProveedor::with(['producto', 'proveedor'])->find($it['pcp_id']);
+            if (!$this->esTermopanelPropio($pcp)) {
+                $res['omitidas']++;
+                continue;
+            }
+            $clave = "VE|{$ref}|" . ($i + 1);
+            if (OrdenTermopanel::where('origen', 'venta_express')->where('clave', $clave)->exists()) {
+                continue;
+            }
+            $sep = $it['separador'] ?? null;
+            $datos = $this->datosFila([
+                'ventana' => 'VE', 'referencia' => 'PCP' . $pcp->id, 'descripcion' => (string) $pcp->producto?->nombre,
+                'ancho_mm' => $ancho, 'alto_mm' => $alto, 'cantidad' => $piezas, 'color_texto' => '', 'es_propio' => true,
+                'separador' => in_array($sep, self::SEPARADORES, true) ? $sep : null,
+            ], $cliente);
+
+            OrdenTermopanel::create($datos + [
+                'cotizacion_id' => $cotizacionId, 'documento_facturacion_id' => $documentoId, 'origen' => 'venta_express',
+                'clave' => $clave, 'estado' => 'pendiente', 'observaciones' => $nota,
+            ]);
+            $res['creadas']++;
+        }
+
+        return $res;
+    }
+
     private function aplicar(Cotizacion $cotizacion, array $lineas, string $origen): array
     {
         $cliente = $this->nombreCliente($cotizacion);
@@ -481,6 +530,10 @@ class OrdenTermopanelService
         $v = self::interpretarVidrio($l['referencia'], $l['descripcion']);
         [$sepAncho, $sepAlto] = self::medidaSeparador($l['ancho_mm'], $l['alto_mm']);
         [$colorId, $separador] = $this->colorYSeparador($l['color_texto']);
+        if (array_key_exists('separador', $l)) {
+            // Elegido a mano (venta de mostrador): no se deduce del color de una ventana
+            [$colorId, $separador] = [null, $l['separador'] ?: null];
+        }
 
         if (array_key_exists('es_propio', $l)) {
             $v['es_propio'] = (bool) $l['es_propio'];

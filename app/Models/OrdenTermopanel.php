@@ -14,7 +14,7 @@ class OrdenTermopanel extends Model
         'composicion', 'esp_ext_mm', 'camara_mm', 'esp_int_mm', 'tipo_vidrio',
         'ancho_mm', 'alto_mm', 'cantidad', 'sep_ancho_mm', 'sep_alto_mm',
         'color_texto', 'color_id', 'separador', 'es_propio', 'observaciones',
-        'estado', 'entregada_at', 'entregada_por', 'anio_historico', 'aviso',
+        'estado', 'entregada_at', 'entregada_por', 'anio_historico', 'aviso', 'documento_facturacion_id',
     ];
 
     protected $casts = [

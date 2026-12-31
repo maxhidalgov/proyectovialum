@@ -9,6 +9,13 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-31 — Venta Express: los termopaneles propios entran a Órdenes de termopanel al emitir boleta o factura
+- **Qué se hizo:** en el diálogo de medidas de Venta Express, si el vidrio es un termopanel que fabricamos (producto Vialum con receta) aparece el selector «Color del separador» (Mate / Bronce claro / Bronce oscuro, o sin definir). Al emitir la boleta o factura, cada línea así crea su fila en Órdenes de termopanel (origen `venta_express`, cantidad = piezas, separador elegido, medida de corte del separador = vidrio − 25 mm, cliente y N° de documento en observaciones). El servidor decide si es de fabricación propia (no confía en la pantalla); no duplica si se repite; un fallo nunca frena la emisión. Un solo producto «Termopanel 4+10+4» (el color del separador NO es un producto distinto).
+- **Archivos principales:** `OrdenTermopanelService::desdeVenta`, `VentaExpressController` (`buscarProductos` devuelve `pcp_id` y `fabrica_termopanel`; `emitir`), `pages/venta-express/index.vue`, migración `2026_12_31_200000_ordenes_termopanel_documento_facturacion` (columna nullable, idempotente), tests `VentaExpressTermopanelTest` (194 tests OK).
+- **Pendiente / ojo con:** sin probar en el navegador. Es la parte 1 de 3: falta la nota de venta (cotización aprobada, stock, pagos o por cobrar, PDF con folio) y el paso nota → boleta/factura con traspaso del pago (la nota queda «absorbida» por el documento). La Cotización rápida no manda órdenes.
+
+---
+
 ## 2026-12-31 — Venta Express: indicador interno de proveedor en los vidrios
 - **Qué se hizo:** la búsqueda de Venta Express (y la cotización rápida, mismo componente) devuelve `proveedor` y `es_propio` (Vialum = fabricación propia) de la fila de la lista de precios. En pantalla se ve en el desplegable («PROPIO (Vialum)» / «PROVEEDOR (Digosa)»), en una etiqueta de la línea y en el diálogo de medidas. Solo vidrios. El nombre de la línea (lo que va al documento, a Bsale y al PDF) no cambia.
 - **Archivos principales:** `app/Http/Controllers/VentaExpressController.php` (`buscarProductos`), `vuexy-frontend/src/components/documentos/DocumentoExpress.vue`, `tests/Unit/Normalizacion/VentaExpressProveedorTest.php` (189 tests OK).

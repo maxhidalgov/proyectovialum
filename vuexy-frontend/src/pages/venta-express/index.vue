@@ -493,6 +493,20 @@
             <VCol cols="4"><VTextField v-model.number="medidas.piezas" label="Piezas" type="number" min="1" variant="outlined" density="compact" hide-details /></VCol>
           </VRow>
 
+          <!-- Termopanel que fabricamos nosotros: entra a Órdenes de termopanel al emitir; el separador se elige aquí -->
+          <VSelect
+            v-if="medidas.producto.fabrica_termopanel"
+            v-model="medidas.separador"
+            :items="separadores"
+            label="Color del separador"
+            hint="Para la orden de fabricación. Puedes dejarlo sin definir y completarlo después."
+            persistent-hint
+            clearable
+            variant="outlined"
+            density="compact"
+            class="mt-3"
+          />
+
           <VCheckbox
             v-model="medidas.pulido"
             density="compact"
@@ -658,7 +672,7 @@ function agregarProducto(p) {
   }
   if (p.es_vidrio) {
     // Vidrio: pedir medidas para calcular m²
-    medidas.value = { show: true, producto: p, ancho: null, alto: null, piezas: 1, pulido: false }
+    medidas.value = { show: true, producto: p, ancho: null, alto: null, piezas: 1, pulido: false, separador: null }
   } else {
     items.value.push({ nombre: p.nombre, cantidad: 1, precio: p.precio_venta, costo: p.costo, descuento: descuentoCliente(), producto_id: p.producto_id, color_id: p.color_id })
     marcarNuevo()
@@ -670,7 +684,8 @@ function agregarProducto(p) {
 
 // ── Medidas de vidrio (venta por m²) ───────────────────────────────────────
 const PULIDO_PCT = 0.20 // el pulido cuesta 20% más sobre el valor del vidrio
-const medidas = ref({ show: false, producto: null, ancho: null, alto: null, piezas: 1, pulido: false })
+const medidas = ref({ show: false, producto: null, ancho: null, alto: null, piezas: 1, pulido: false, separador: null })
+const separadores = ['MATE', 'BRONCE CLARO', 'BRONCE OSCURO']
 
 const m2Calculado = computed(() => {
   const a = Number(medidas.value.ancho) || 0
@@ -704,6 +719,8 @@ function confirmarMedidas() {
     color_id: m.producto.color_id,
     proveedor: m.producto.proveedor,   // interno (solo pantalla)
     es_propio: m.producto.es_propio,
+    pcp_id: m.producto.pcp_id,         // combinación vendida: el servidor decide si es fabricación propia
+    separador: m.producto.fabrica_termopanel ? (m.separador || undefined) : undefined,
     // Datos estructurados para la orden de corte
     vidrio: {
       producto: m.producto.nombre,
@@ -1020,6 +1037,8 @@ async function emitir() {
         alto: it.vidrio?.alto,
         piezas: it.vidrio?.piezas,
         pulido: it.vidrio?.pulido,
+        pcp_id: it.vidrio ? (it.pcp_id || undefined) : undefined,
+        separador: it.vidrio ? (it.separador || undefined) : undefined,
       })),
     })
     resultado.value = {

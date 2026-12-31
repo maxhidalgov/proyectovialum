@@ -74,6 +74,7 @@ class VentaExpressController extends Controller
                    DB::raw('COALESCE(c.nombre, c2.nombre) as color'),
                    DB::raw('COALESCE(c.id, c2.id) as color_id'),
                    'p.controla_stock', 'prv.nombre as proveedor',
+                   'lp.producto_color_proveedor_id as pcp_id', 'pcp.receta_termopanel_id',
                    'lp.precio_venta', 'lp.precio_costo', 'p.tipo_producto_id']);
 
         // tipos 1, 2 y 7 = cristales/vidrios → se venden por m²
@@ -108,6 +109,9 @@ class VentaExpressController extends Controller
                 // Interno (solo pantalla): de qué proveedor es la fila y si es fabricación propia (Vialum)
                 'proveedor'    => $r->proveedor ?: null,
                 'es_propio'    => $r->proveedor ? stripos($r->proveedor, 'vialum') !== false : false,
+                // Combinación vendida y si es un termopanel que fabricamos (Vialum con receta): pide el color del separador
+                'pcp_id'       => $r->pcp_id ? (int) $r->pcp_id : null,
+                'fabrica_termopanel' => ($r->receta_termopanel_id && $r->proveedor && stripos($r->proveedor, 'vialum') !== false),
                 // null = no controla stock; número = unidades disponibles
                 'stock'        => $controla ? ($stockMap[$key] ?? 0) : null,
             ];
@@ -191,6 +195,8 @@ class VentaExpressController extends Controller
             'items.*.alto'       => 'nullable|integer',
             'items.*.piezas'     => 'nullable|integer',
             'items.*.pulido'     => 'nullable|boolean',
+            'items.*.pcp_id'     => 'nullable|integer',
+            'items.*.separador'  => ['nullable', 'string', \Illuminate\Validation\Rule::in(\App\Services\OrdenTermopanelService::SEPARADORES)],
         ]);
 
         if (!$this->accessToken) {
@@ -363,6 +369,16 @@ class VentaExpressController extends Controller
             $this->descontarStock($data['items'], $doc->id);
         } catch (\Throwable $e) {
             Log::warning('VentaExpress: no se pudo descontar stock', ['error' => $e->getMessage()]);
+        }
+
+        // Termopaneles que fabricamos nosotros: entran a Órdenes de termopanel (nunca frena la emisión)
+        try {
+            app(\App\Services\OrdenTermopanelService::class)->desdeVenta(
+                $data['items'], null, $doc->id, $clienteNombre,
+                'Venta Express · ' . ($esBoleta ? 'Boleta' : 'Factura') . ' N° ' . ($bsale['number'] ?? '')
+            );
+        } catch (\Throwable $e) {
+            Log::warning('VentaExpress: no se pudieron crear las órdenes de termopanel', ['error' => $e->getMessage()]);
         }
 
         // Si es boleta, recalcular el resumen del mes para que aparezca al instante en el módulo Boletas
