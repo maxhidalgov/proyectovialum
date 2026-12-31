@@ -12,7 +12,8 @@ Entradas más recientes arriba. Formato:
 ## 2026-12-31 — Venta Express: indicador interno de proveedor en los vidrios
 - **Qué se hizo:** la búsqueda de Venta Express (y la cotización rápida, mismo componente) devuelve `proveedor` y `es_propio` (Vialum = fabricación propia) de la fila de la lista de precios. En pantalla se ve en el desplegable («PROPIO (Vialum)» / «PROVEEDOR (Digosa)»), en una etiqueta de la línea y en el diálogo de medidas. Solo vidrios. El nombre de la línea (lo que va al documento, a Bsale y al PDF) no cambia.
 - **Archivos principales:** `app/Http/Controllers/VentaExpressController.php` (`buscarProductos`), `vuexy-frontend/src/components/documentos/DocumentoExpress.vue`, `tests/Unit/Normalizacion/VentaExpressProveedorTest.php` (189 tests OK).
-- **Pendiente / ojo con:** NO publicado; sin probar en el navegador. Solo aparece si la fila de la lista tiene `producto_color_proveedor_id` (las dos del termopanel 4+10+4 lo tienen).
+- **Corrección (mismo día):** la primera publicación solo cambió `DocumentoExpress.vue` (Cotización rápida); la pantalla real de Venta Express es `pages/venta-express/index.vue` y tiene su propio código, donde se agregó después (etiqueta en el desplegable, en la línea y en el diálogo de medidas). Esos campos no viajan en el payload del documento.
+- **Pendiente / ojo con:** sin probar en el navegador. Solo aparece si la fila de la lista tiene `producto_color_proveedor_id` (las dos del termopanel 4+10+4 lo tienen).
 
 ---
 

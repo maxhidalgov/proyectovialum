@@ -49,6 +49,14 @@
                       {{ p.nombre }}
                       <VChip v-if="p.es_vidrio" size="x-small" color="info" variant="tonal" class="ml-1">por m²</VChip>
                       <VChip
+                        v-if="p.es_vidrio && p.proveedor"
+                        size="x-small"
+                        :color="p.es_propio ? 'success' : 'warning'"
+                        variant="tonal"
+                        class="ml-1"
+                        title="Dato interno: no aparece en el documento"
+                      >{{ p.es_propio ? 'PROPIO' : 'PROVEEDOR' }} · {{ p.proveedor }}</VChip>
+                      <VChip
                         v-if="p.stock !== null && p.stock !== undefined"
                         size="x-small"
                         :color="p.stock > 0 ? 'success' : 'error'"
@@ -115,6 +123,15 @@
                       placeholder="Detalle"
                     />
                     <span v-else class="text-body-2">{{ it.nombre }}</span>
+                    <div v-if="it.vidrio && it.proveedor">
+                      <VChip
+                        size="x-small"
+                        :color="it.es_propio ? 'success' : 'warning'"
+                        variant="tonal"
+                        label
+                        title="Dato interno: no aparece en el documento"
+                      >{{ it.es_propio ? 'PROPIO' : 'PROVEEDOR' }} · {{ it.proveedor }}</VChip>
+                    </div>
                   </td>
                   <td class="text-right">
                     <span class="text-body-2" :class="bajoMargen(it) ? 'text-error font-weight-medium' : ''">{{ clp(it.precio) }}</span>
@@ -466,6 +483,9 @@
         </VCardTitle>
         <VCardText>
           <div class="text-body-2 font-weight-medium mb-1">{{ medidas.producto.nombre }}</div>
+          <div v-if="medidas.producto.proveedor" class="mb-1">
+            <VChip size="x-small" :color="medidas.producto.es_propio ? 'success' : 'warning'" variant="tonal" label>{{ medidas.producto.es_propio ? 'PROPIO' : 'PROVEEDOR' }} · {{ medidas.producto.proveedor }}</VChip>
+          </div>
           <div class="text-caption text-medium-emphasis mb-3">{{ clp(medidas.producto.precio_venta) }} / m²</div>
           <VRow dense>
             <VCol cols="4"><VTextField v-model.number="medidas.ancho" label="Ancho (mm)" type="number" min="0" variant="outlined" density="compact" hide-details autofocus /></VCol>
@@ -682,6 +702,8 @@ function confirmarMedidas() {
     descuento: descuentoCliente(),
     producto_id: m.producto.producto_id,
     color_id: m.producto.color_id,
+    proveedor: m.producto.proveedor,   // interno (solo pantalla)
+    es_propio: m.producto.es_propio,
     // Datos estructurados para la orden de corte
     vidrio: {
       producto: m.producto.nombre,
