@@ -9,6 +9,13 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-31 — Cotizador: al editar una ventana se conserva el precio guardado
+- **Qué se hizo:** al abrir una ventana para editar ya no se recalcula el precio con el margen estándar (antes una Andes de $250.450 pasaba a $316.656 con solo abrir y guardar, pisando ajustes manuales). Se conserva precio/costo guardado mientras no cambie nada que afecte el cálculo; si se cambia medida, color, vidrio, cantidad, etc. se recalcula. Probado en navegador: abrir+guardar mantiene 250.450; cantidad 2 → 633.320.
+- **Archivos principales:** vuexy-frontend/src/pages/AgregarVentanaModal2.vue.
+- **Pendiente / ojo con:** falta rebuild del frontend y publicar (junto con el modal unificado).
+
+---
+
 ## 2026-12-30 — Cotizador: un solo modal para crear y editar ventanas (sin publicar)
 - **Qué se hizo:** la edición usa el mismo `AgregarVentanaModal2.vue` (modo edición por la prop `ventana`); se borró `EditarVentanaModal.vue` (copia recortada sin Bay Window, puerta, mampara, lado del Monorriel, compuesta dinámica, y con listas sin filtrar). Arreglo necesario: los ids de la base llegan como texto («65») y el cálculo comparaba con `===`, por lo que en edición no calculaba y «Guardar cambios» quedaba bloqueado; ahora se convierten a número y se compara con `Number()`.
 - **Archivos principales:** vuexy-frontend/src/pages/AgregarVentanaModal2.vue, vuexy-frontend/src/pages/cotizador/index.vue.

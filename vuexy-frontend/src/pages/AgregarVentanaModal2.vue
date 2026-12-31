@@ -1585,6 +1585,12 @@ watch(
         productoVidrioProveedor: aNumero(cargada.productoVidrioProveedor),
       }
 
+      // Guardamos el precio/costo con que se guardó la ventana: al abrir no se debe pisar (puede ser un precio ajustado a mano)
+      precioGuardado = Number(ventana.value.precio) > 0
+        ? { precio: ventana.value.precio, costo_total: ventana.value.costo_total, costo_total_unitario: ventana.value.costo_total_unitario }
+        : null
+      firmaBaseEdicion = null
+
       console.log('✅ MODAL - Ventana asignada:', ventana.value)
       await nextTick()
       isResettingVentana = false
@@ -1648,6 +1654,8 @@ const margenVenta = computed(() => {
 })
 
 let debounceCalculo = null
+let precioGuardado = null
+let firmaBaseEdicion = null
 let requestIdCalculo = 0
 
 async function recalcularCostos() {
@@ -1751,10 +1759,19 @@ async function recalcularCostos() {
 
     if (miRequestId !== requestIdCalculo) return
 
-    ventana.value.costo_total_unitario = data.costo_unitario
-    ventana.value.costo_total = data.costo_unitario * ventana.value.cantidad
-    ventana.value.precio = Math.ceil(ventana.value.costo_total / (1 - margenVenta.value))
     ventana.value.materiales = data.materiales
+    // Edición: mientras no cambie nada que afecte el cálculo, se conserva el precio/costo guardado
+    const firma = JSON.stringify(payload)
+    if (precioGuardado && firmaBaseEdicion === null) firmaBaseEdicion = firma
+    if (precioGuardado && firma === firmaBaseEdicion) {
+      ventana.value.costo_total_unitario = precioGuardado.costo_total_unitario
+      ventana.value.costo_total = precioGuardado.costo_total
+      ventana.value.precio = precioGuardado.precio
+    } else {
+      ventana.value.costo_total_unitario = data.costo_unitario
+      ventana.value.costo_total = data.costo_unitario * ventana.value.cantidad
+      ventana.value.precio = Math.ceil(ventana.value.costo_total / (1 - margenVenta.value))
+    }
     precioActualizado.value = true
   } catch (e) {
     if (miRequestId !== requestIdCalculo) return
