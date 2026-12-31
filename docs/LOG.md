@@ -9,6 +9,13 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-31 — Cotizaciones: historial del precio, precio original, restablecer y ajuste en neto o bruto
+- **Qué se hizo:** (1) Cada cambio del total de una cotización hecha en la app queda en el historial (fecha, usuario, total anterior → nuevo; si fue «Ajuste de precio» también si se escribió neto o bruto y el valor). (2) El primer ajuste guarda el precio original de cada línea y aparece «Precio original» con botón «Restablecer a precio original» (en la cotización y en el cotizador); no aplica a Winperfil (ahí sigue «Desbloquear precio») ni a facturadas. (3) El ajuste de total del cotizador tiene selector Neto / Bruto (con IVA); se guarda siempre en neto y la última línea absorbe el redondeo para que el total quede exacto. (4) cotizacion-ver: el botón «Materiales y costos» ya no revienta la página mientras carga (parámetro id indefinido).
+- **Archivos principales:** app/Services/PrecioOriginalService.php, CotizacionController (store/update/restablecerPrecio), Cotizacion/CotizacionModificacion, migración 2026_12_31_100000, routes/api.php, cotizador/index.vue, cotizacion-ver.vue, tests/Unit/Precios/HistorialPrecioTest.php.
+- **Pendiente / ojo con:** lleva MIGRACIÓN (columna cotizaciones.precios_originales y base/valor_ingresado en cotizacion_modificaciones; idempotente, corre sola en el pre-deploy). Cotizaciones antiguas (ej. #305) no tienen precio original: el historial parte del primer cambio nuevo. Probado con navegador contra la BD local (ajuste bruto 3.500.000 → neto 2.941.176 exacto, historial, restablecer) y 186 tests OK.
+
+---
+
 ## 2026-12-31 — Cotizador: al editar una ventana se conserva el precio guardado
 - **Qué se hizo:** al abrir una ventana para editar ya no se recalcula el precio con el margen estándar (antes una Andes de $250.450 pasaba a $316.656 con solo abrir y guardar, pisando ajustes manuales). Se conserva precio/costo guardado mientras no cambie nada que afecte el cálculo; si se cambia medida, color, vidrio, cantidad, etc. se recalcula. Probado en navegador: abrir+guardar mantiene 250.450; cantidad 2 → 633.320.
 - **Archivos principales:** vuexy-frontend/src/pages/AgregarVentanaModal2.vue.

@@ -407,6 +407,21 @@
                 <v-icon size="small" color="warning">mdi-tune-variant</v-icon>
                 <span class="text-caption font-weight-bold text-warning">Ajuste de precio prorateado</span>
               </div>
+              <v-alert
+                v-if="precioOriginalInfo"
+                type="info"
+                variant="tonal"
+                density="compact"
+                class="mb-3 text-caption"
+              >
+                Precio original: <strong>${{ formatearNumero(precioOriginalInfo.total) }}</strong> neto
+                <span v-if="precioOriginalInfo.at">(ajustado el {{ new Date(precioOriginalInfo.at).toLocaleDateString('es-CL') }}<span v-if="precioOriginalInfo.usuario"> por {{ precioOriginalInfo.usuario }}</span>)</span>
+                <div class="mt-1">
+                  <v-btn size="x-small" color="info" variant="outlined" :loading="restableciendoPrecio" @click="restablecerPrecioOriginal">
+                    Restablecer a precio original
+                  </v-btn>
+                </div>
+              </v-alert>
               <v-btn-toggle v-model="ajuste.modo" density="compact" variant="tonal" color="warning" mandatory class="mb-3 w-100">
                 <v-btn value="total" size="small" class="flex-grow-1">
                   <v-icon start size="small">mdi-currency-usd</v-icon>
@@ -417,9 +432,22 @@
                   % Ajuste
                 </v-btn>
               </v-btn-toggle>
+              <v-btn-toggle
+                v-if="ajuste.modo === 'total'"
+                v-model="ajuste.base"
+                density="compact"
+                variant="outlined"
+                color="warning"
+                mandatory
+                divided
+                class="mb-3 w-100"
+              >
+                <v-btn value="neto" size="small" class="flex-grow-1">Neto</v-btn>
+                <v-btn value="bruto" size="small" class="flex-grow-1">Bruto (con IVA)</v-btn>
+              </v-btn-toggle>
               <v-text-field
                 v-model.number="ajuste.valor"
-                :label="ajuste.modo === 'total' ? 'Total neto deseado' : 'Ajuste (negativo = descuento)'"
+                :label="ajuste.modo === 'total' ? (ajuste.base === 'bruto' ? 'Total bruto deseado (con IVA)' : 'Total neto deseado') : 'Ajuste (negativo = descuento)'"
                 :prefix="ajuste.modo === 'total' ? '$' : ''"
                 :suffix="ajuste.modo === 'porcentaje' ? '%' : ''"
                 type="number"
@@ -437,7 +465,7 @@
                   class="flex-shrink-0"
                 >
                   {{ factorAjuste >= 1 ? '+' : '' }}${{ formatearNumero(totalNetoAjustado - totalNeto) }} →
-                  ${{ formatearNumero(totalNetoAjustado) }}
+                  Neto ${{ formatearNumero(totalNetoAjustado) }} · Bruto ${{ formatearNumero(totalBrutoMostrado) }}
                 </v-chip>
                 <div class="d-flex gap-1">
                   <v-btn
@@ -1154,11 +1182,27 @@ const buscarRelacionVidrioProveedor = (id) => {
 }
 
 // Función para cargar cotización existente en modo edición
+const restableciendoPrecio = ref(false)
+const restablecerPrecioOriginal = async () => {
+  if (!confirm('¿Restablecer los precios al original? Se descartan los cambios sin guardar de esta pantalla y las líneas vuelven al precio que tenían antes del ajuste.')) return
+  restableciendoPrecio.value = true
+  try {
+    const { data } = await api.post(`/api/cotizaciones/${cotizacionId.value}/restablecer-precio`)
+    alert(data.message)
+    window.location.reload()
+  } catch (e) {
+    alert(e.response?.data?.message || 'No se pudo restablecer el precio')
+  } finally {
+    restableciendoPrecio.value = false
+  }
+}
+
 const cargarCotizacionExistente = async () => {
   try {
     console.log('📥 Cargando cotización ID:', cotizacionId.value)
     const response = await api.get(`/api/cotizaciones/${cotizacionId.value}`)
     const cotizacionData = response.data
+    precioOriginalInfo.value = cotizacionData.precio_original_info ?? null
 
     // Las cotizaciones de Winperfil no se editan en el cotizador común: el servidor rechaza el guardado (422)
     // porque su total quedaría sin sus líneas de Winperfil.
@@ -1582,25 +1626,52 @@ const totalIva = computed(() => Math.round(totalNeto.value * 0.19))
 const totalConIva = computed(() => totalNeto.value + totalIva.value)
 
 // ── Ajuste de precio prorateado ──────────────────────────────────────
-const ajuste = ref({ modo: 'total', valor: null }) // modo: 'total' | 'porcentaje'
+const ajuste = ref({ modo: 'total', base: 'neto', valor: null }) // modo: 'total' | 'porcentaje'; base: 'neto' | 'bruto' (solo en modo total)
+// Ajuste ya aplicado a los precios y aún no guardado: viaja al servidor para el historial y el precio original
+const ajusteAplicado = ref(null)
+const precioOriginalInfo = ref(null) // {total, at, usuario} de una cotización ya ajustada antes
 const preciosOriginales = ref(null) // guardados antes de aplicar para poder revertir
 
 const factorAjuste = computed(() => {
   const v = parseFloat(ajuste.value.valor)
   if (!v || !totalNeto.value) return 1
-  if (ajuste.value.modo === 'total') return v / totalNeto.value
+  if (ajuste.value.modo === 'total') {
+    // El total escrito puede ser neto o bruto (con IVA); el factor siempre se calcula sobre el neto
+    const netoObjetivo = ajuste.value.base === 'bruto' ? v / 1.19 : v
+    return netoObjetivo / totalNeto.value
+  }
   return 1 + v / 100
 })
 
 const totalNetoAjustado = computed(() => Math.round(totalNeto.value * factorAjuste.value))
 const totalIvaAjustado  = computed(() => Math.round(totalNetoAjustado.value * 0.19))
 const totalConIvaAjustado = computed(() => totalNetoAjustado.value + totalIvaAjustado.value)
+// En base bruto el total que se escribe es el bruto: se muestra tal cual (sin ida y vuelta por el redondeo)
+const totalBrutoMostrado = computed(() =>
+  ajuste.value.modo === 'total' && ajuste.value.base === 'bruto' ? Math.round(parseFloat(ajuste.value.valor) || 0) : totalConIvaAjustado.value)
 const tieneAjuste = computed(() => Math.abs(factorAjuste.value - 1) > 0.0001)
 
 // Aplica el factor a los ítems antes de guardar (modifica los precios in-place)
 const aplicarAjusteAItems = () => {
   if (!tieneAjuste.value) return
   const f = factorAjuste.value
+  const objetivoNeto = totalNetoAjustado.value // el total que se quiere lograr; el redondeo línea a línea lo puede mover unos pesos
+  // Precio de cada línea ANTES de ajustar, en el orden del guardado (el servidor lo usa para «Restablecer a precio original»)
+  if (!ajusteAplicado.value) {
+    ajusteAplicado.value = {
+      base: ajuste.value.modo === 'total' ? ajuste.value.base : 'neto',
+      valor_ingresado: ajuste.value.modo === 'total' ? parseFloat(ajuste.value.valor) : null,
+      originales: {
+        ventanas: cotizacion.ventanas.map(v => ({ id: v.id ?? null, precio: Number(v.precio) || 0 })),
+        productos: cotizacion.productos.map(p => ({ id: p.id ?? null, total: (Number(p.precio_venta) || 0) * (Number(p.cantidad) || 0) })),
+        items_libres: cotizacion.itemsLibres.map(i => ({ id: i.id ?? null, total: Number(i.total) || 0 })),
+      },
+    }
+  } else if (ajuste.value.modo === 'total') {
+    // Segundo ajuste antes de guardar: se conservan los originales del primero y se informa el último valor escrito
+    ajusteAplicado.value.base = ajuste.value.base
+    ajusteAplicado.value.valor_ingresado = parseFloat(ajuste.value.valor)
+  }
   // Guardar originales antes de modificar
   preciosOriginales.value = {
     ventanas: cotizacion.ventanas.map(v => ({ id: v.id ?? null, precio: v.precio })),
@@ -1613,6 +1684,18 @@ const aplicarAjusteAItems = () => {
     i.precio_unitario = Math.round(Number(i.precio_unitario) * f)
     i.total = i.precio_unitario * (Number(i.cantidad) || 1)
   })
+  // La última línea absorbe el redondeo para que el total quede exactamente en el valor pedido
+  const sobra = objetivoNeto - totalNeto.value
+  if (sobra !== 0) {
+    const ultimaVentana = cotizacion.ventanas[cotizacion.ventanas.length - 1]
+    const ultimoLibre = cotizacion.itemsLibres[cotizacion.itemsLibres.length - 1]
+    if (ultimaVentana) {
+      ultimaVentana.precio = Math.round(Number(ultimaVentana.precio) + sobra)
+    } else if (ultimoLibre && (Number(ultimoLibre.cantidad) || 1) === 1) {
+      ultimoLibre.precio_unitario = Math.round(Number(ultimoLibre.precio_unitario) + sobra)
+      ultimoLibre.total = ultimoLibre.precio_unitario
+    }
+  }
   ajuste.value.valor = null // resetear tras aplicar
 }
 
@@ -1634,6 +1717,7 @@ const quitarAjuste = () => {
     })
     preciosOriginales.value = null
   }
+  ajusteAplicado.value = null
   ajuste.value.valor = null
 }
 
@@ -2220,6 +2304,8 @@ const guardarCotizacion = async (express = false) => {
       estado_cotizacion_id: cotizacion.estado_cotizacion_id ?? 1, // default: Evaluacióna
       observaciones: cotizacion.observaciones,
       imagenes_ventanas: imagenes, // base64 strings
+      // Historial de precio: si se ajustó el total, el servidor guarda el precio original y quién/cuándo/base
+      ...(ajusteAplicado.value ? { ajuste_precio: ajusteAplicado.value } : {}),
       ventanas: cotizacion.ventanas.map((v, index) => {
         console.log(`🔍 Mapeando ventana ${index}:`, v)
         console.log(`🔍 v.tipoVidrio (para tipo_vidrio_id):`, v.tipoVidrio)

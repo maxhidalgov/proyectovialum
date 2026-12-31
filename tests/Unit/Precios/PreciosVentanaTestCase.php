@@ -40,8 +40,15 @@ abstract class PreciosVentanaTestCase extends TestCase
             $t->integer('winperfil_oferta')->nullable(); $t->boolean('winperfil_precio_lock')->default(false); $t->string('adjunto_winperfil')->nullable();
             $t->string('numero_documento_bsale')->nullable(); $t->string('id_documento_bsale')->nullable(); $t->string('url_pdf_bsale')->nullable();
             $t->string('token_bsale')->nullable(); $t->string('estado_facturacion')->nullable(); $t->boolean('facturacion_cerrada')->default(false);
+            $t->text('precios_originales')->nullable();
             $t->timestamps();
         });
+        Schema::create('cotizacion_modificaciones', function ($t) {
+            $t->id(); $t->unsignedBigInteger('cotizacion_id'); $t->string('tipo', 20); $t->string('oferta_anterior', 20)->nullable(); $t->string('oferta_nueva', 20)->nullable();
+            $t->decimal('total_anterior', 14, 2)->nullable(); $t->decimal('total_nuevo', 14, 2)->nullable(); $t->text('motivo')->nullable(); $t->unsignedBigInteger('usuario_id')->nullable();
+            $t->string('base', 10)->nullable(); $t->decimal('valor_ingresado', 14, 2)->nullable(); $t->timestamps();
+        });
+        Schema::create('users', function ($t) { $t->id(); $t->string('name')->nullable(); $t->string('email')->nullable(); $t->string('password')->nullable(); $t->timestamps(); });
         Schema::create('cotizacion_estado_historial', function ($t) {
             $t->id(); $t->unsignedBigInteger('cotizacion_id'); $t->string('tipo')->nullable(); $t->string('estado')->nullable(); $t->string('estado_anterior')->nullable(); $t->dateTime('fecha')->nullable(); $t->timestamps();
         });

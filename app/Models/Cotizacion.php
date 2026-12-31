@@ -74,6 +74,8 @@ class Cotizacion extends Model
         'abono_manual',
         'cant_manual',
         'm2_manual',
+        // Historial de precio: precio de las líneas antes del primer ajuste (para «Restablecer a precio original»)
+        'precios_originales',
     ];
 
     protected $casts = [
@@ -86,7 +88,23 @@ class Cotizacion extends Model
         'sin_iva'               => 'boolean',
         'facturacion_cerrada'   => 'boolean',
         'enviado_at'            => 'datetime',
+        'precios_originales'    => 'array',
     ];
+
+    // El detalle por línea no se envía al navegador; solo el resumen (precio_original_info)
+    protected $hidden = ['precios_originales'];
+    protected $appends = ['precio_original_info'];
+
+    /** Resumen del precio original guardado (neto, cuándo, quién) o null si la cotización no tiene ajustes. */
+    public function getPrecioOriginalInfoAttribute(): ?array
+    {
+        $s = $this->precios_originales;
+        if (!is_array($s) || !$s) {
+            return null;
+        }
+        $usuario = !empty($s['usuario_id']) ? \App\Models\User::find($s['usuario_id']) : null;
+        return ['total' => $s['total'] ?? null, 'at' => $s['at'] ?? null, 'usuario' => $usuario?->name];
+    }
 
     /** Multiplicador neto→bruto: 1,19 normal; 1,00 si la venta se pactó sin IVA. */
     public function factorIva(): float
@@ -224,7 +242,7 @@ class Cotizacion extends Model
 
     public function modificaciones()
     {
-        return $this->hasMany(CotizacionModificacion::class)->orderBy('created_at')->orderBy('id');
+        return $this->hasMany(CotizacionModificacion::class)->with('usuario:id,name')->orderBy('created_at')->orderBy('id');
     }
 
     /**

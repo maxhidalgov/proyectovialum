@@ -19,7 +19,7 @@
           variant="tonal"
           :disabled="!cotizacion?.id"
           prepend-icon="mdi-microsoft-excel"
-          :to="{ name: 'produccion-materiales-id', params: { id: cotizacion?.id } }"
+          :to="cotizacion?.id ? { name: 'produccion-materiales-id', params: { id: cotizacion.id } } : undefined"
         >
           Materiales y costos
         </v-btn>
@@ -181,6 +181,43 @@
       </v-card-text>
     </v-card>
 
+    <!-- ── Historial del precio (cotizaciones hechas en la app) ───────── -->
+    <v-card v-if="winperfilDetalles.length === 0 && (cotizacion?.precio_original_info || cotizacion?.modificaciones?.length)" class="mt-4">
+      <v-card-title class="d-flex align-center gap-2">
+        <v-icon color="warning">mdi-history</v-icon>
+        Historial del precio
+      </v-card-title>
+      <v-card-text>
+        <v-alert v-if="cotizacion?.precio_original_info" type="info" variant="tonal" density="compact" class="mb-3">
+          Precio original: <strong>{{ clp(cotizacion.precio_original_info.total) }}</strong> neto
+          ({{ clp(Math.round(Number(cotizacion.precio_original_info.total) * 1.19)) }} con IVA).
+          Ajustado el {{ fechaHora(cotizacion.precio_original_info.at) }}<span v-if="cotizacion.precio_original_info.usuario"> por {{ cotizacion.precio_original_info.usuario }}</span>.
+          <div class="mt-2">
+            <v-btn size="small" color="info" variant="outlined" prepend-icon="mdi-backup-restore" :loading="restableciendo" @click="restablecerPrecio">
+              Restablecer a precio original
+            </v-btn>
+          </div>
+        </v-alert>
+        <div v-for="m in [...(cotizacion?.modificaciones || [])].reverse()" :key="m.id" class="text-caption d-flex align-start gap-2 mb-2">
+          <v-icon size="14" :color="difModificacion(m) >= 0 ? 'warning' : 'info'" class="mt-1">mdi-swap-horizontal</v-icon>
+          <div>
+            <strong>{{ etiquetaModificacion(m) }}</strong>
+            · {{ fechaHora(m.created_at) }}<span v-if="m.usuario?.name"> · {{ m.usuario.name }}</span>
+            <div>
+              Neto {{ clp(m.total_anterior) }} → {{ clp(m.total_nuevo) }}
+              <strong :class="difModificacion(m) >= 0 ? 'text-warning' : 'text-info'">
+                ({{ difModificacion(m) >= 0 ? '+' : '−' }}{{ clp(Math.abs(difModificacion(m))) }})
+              </strong>
+            </div>
+            <div v-if="m.base && m.valor_ingresado" class="text-medium-emphasis">
+              Se escribió {{ clp(m.valor_ingresado) }} {{ m.base === 'bruto' ? 'bruto (con IVA)' : 'neto' }}
+            </div>
+            <div v-if="m.motivo" class="text-medium-emphasis">{{ m.motivo }}</div>
+          </div>
+        </div>
+      </v-card-text>
+    </v-card>
+
     <!-- ── Ventanas WINPERFIL ─────────────────────────────────────── -->
     <v-card v-if="winperfilDetalles.length > 0" class="mt-4">
       <v-card-title class="d-flex align-center gap-2 pa-4">
@@ -279,8 +316,8 @@
           <div v-for="m in cotizacion?.modificaciones" :key="m.id" class="text-caption d-flex align-start gap-2 mb-2">
             <v-icon size="14" :color="difModificacion(m) >= 0 ? 'warning' : 'info'" class="mt-1">mdi-swap-horizontal</v-icon>
             <div>
-              <strong>{{ m.tipo === 'cambio_oferta' ? `Cambio de oferta ${m.oferta_anterior} → ${m.oferta_nueva}` : 'Ajuste de precio' }}</strong>
-              · {{ fechaModificacion(m) }}
+              <strong>{{ etiquetaModificacion(m) }}</strong>
+              · {{ fechaModificacion(m) }}<span v-if="m.usuario?.name"> · {{ m.usuario.name }}</span>
               <div>
                 Neto {{ clp(m.total_anterior) }} → {{ clp(m.total_nuevo) }}
                 <strong :class="difModificacion(m) >= 0 ? 'text-warning' : 'text-info'">
@@ -439,6 +476,29 @@ const ajuste = ref({ total: null, tipo: 'bruto', motivo: '', loading: false })
 // ── Historial de modificaciones (cambios de oferta / ajustes de precio) ──
 const difModificacion = m => Math.round((Number(m.total_nuevo) || 0) - (Number(m.total_anterior) || 0))
 const fechaModificacion = m => (m.created_at ? new Date(m.created_at).toLocaleDateString('es-CL') : '')
+const fechaHora = f => (f ? new Date(f).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }) : '')
+const etiquetaModificacion = m => {
+  if (m.tipo === 'cambio_oferta') return `Cambio de oferta ${m.oferta_anterior} → ${m.oferta_nueva}`
+  if (m.tipo === 'restablecer_precio') return 'Precio restablecido al original'
+  if (m.tipo === 'edicion_total') return 'Cotización editada (cambió el total)'
+  return 'Ajuste de precio'
+}
+
+const restableciendo = ref(false)
+async function restablecerPrecio() {
+  if (!confirm('¿Restablecer el precio al original? Las líneas vuelven al precio que tenían antes del ajuste de precio.')) return
+  restableciendo.value = true
+  try {
+    const { data } = await api.post(`/api/cotizaciones/${cotizacion.value.id}/restablecer-precio`)
+    const { data: fresca } = await api.get(`/api/cotizaciones/${cotizacion.value.id}`)
+    cotizacion.value = fresca
+    alert(data.message)
+  } catch (e) {
+    alert(e.response?.data?.message || 'No se pudo restablecer el precio')
+  } finally {
+    restableciendo.value = false
+  }
+}
 
 const netoWinperfil = computed(() =>
   winperfilDetalles.value.reduce((s, d) => s + Number(d.total || 0), 0),

@@ -257,6 +257,16 @@ public function store(Request $request)
                 }
             }
 
+        // Historial de precio: si se ajustó el precio total antes de guardar, queda el original y el registro del ajuste
+        $ajusteReq = $request->input('ajuste_precio');
+        if (is_array($ajusteReq) && is_array($ajusteReq['originales'] ?? null)) {
+            $svc = app(\App\Services\PrecioOriginalService::class);
+            $svc->guardarOriginales($cotizacion->fresh(), $ajusteReq['originales'], true);
+            $original = (float) (($cotizacion->fresh()->precios_originales['total'] ?? 0));
+            $svc->registrar($cotizacion->fresh(), $original, $this->totalDesdeLineas($cotizacion->fresh()), 'ajuste_precio',
+                $ajusteReq['base'] ?? null, isset($ajusteReq['valor_ingresado']) ? (float) $ajusteReq['valor_ingresado'] : null);
+        }
+
         DB::commit();
         return response()->json(['message' => 'Cotización guardada correctamente', 'id' => $cotizacion->id], 201);
 
@@ -377,7 +387,9 @@ public function store(Request $request)
             return $this->respuestaVentanasSinPrecio($sinPrecio);
         }
 
-        DB::transaction(function () use ($request, $cotizacion) {
+        $netoAntes = (float) $cotizacion->total;
+
+        DB::transaction(function () use ($request, $cotizacion, $netoAntes) {
             $cotizacion->update([
                 'cliente_id' => $request->cliente_id,
                 'fecha' => $request->fecha,
@@ -623,9 +635,55 @@ public function store(Request $request)
             // detalles), no de lo que venga en la petición: antes, si la petición no traía productos o ítems libres (o una
             // ventana no existía), el total los dejaba fuera aunque siguieran guardados (caso real: cotización 93 en producción).
             $cotizacion->update(['total' => $this->totalDesdeLineas($cotizacion)]);
+
+            // Historial del precio: quién cambió el total, cuándo y de cuánto a cuánto. Si fue un «Ajuste de precio», además
+            // se guarda el precio original de las líneas (una sola vez) para poder restablecerlo.
+            $svc = app(\App\Services\PrecioOriginalService::class);
+            $ajusteReq = $request->input('ajuste_precio');
+            $esAjuste = is_array($ajusteReq) && is_array($ajusteReq['originales'] ?? null);
+            if ($esAjuste) {
+                $svc->guardarOriginales($cotizacion->fresh(), $ajusteReq['originales'], false);
+            }
+            $svc->registrar(
+                $cotizacion->fresh(), $netoAntes, (float) $cotizacion->fresh()->total,
+                $esAjuste ? 'ajuste_precio' : 'edicion_total',
+                $esAjuste ? ($ajusteReq['base'] ?? null) : null,
+                $esAjuste && isset($ajusteReq['valor_ingresado']) ? (float) $ajusteReq['valor_ingresado'] : null
+            );
         });
 
         return response()->json(['message' => 'Cotización actualizada correctamente']);
+    }
+
+    /**
+     * «Restablecer a precio original»: devuelve las líneas al precio que tenían antes del primer ajuste de precio.
+     * No aplica a cotizaciones de Winperfil (ahí se usa «Desbloquear precio») ni a las ya facturadas.
+     */
+    public function restablecerPrecio($id)
+    {
+        $cotizacion = Cotizacion::with('estado')->findOrFail($id);
+
+        if ($this->esCotizacionWinperfil($cotizacion)) {
+            return response()->json(['message' => 'Esta cotización viene de Winperfil: usa «Desbloquear precio» para volver al valor de Winperfil.'], 422);
+        }
+        if (empty($cotizacion->precios_originales)) {
+            return response()->json(['message' => 'Esta cotización no tiene un precio original guardado (no se le ha hecho un ajuste de precio).'], 422);
+        }
+        if (($cotizacion->estado?->nombre === 'Facturada') || !empty($cotizacion->id_documento_bsale)) {
+            return response()->json(['message' => 'La cotización ya está facturada: no se puede restablecer su precio.'], 422);
+        }
+
+        $netoAntes = (float) $cotizacion->total;
+        DB::transaction(function () use ($cotizacion, $netoAntes) {
+            $svc = app(\App\Services\PrecioOriginalService::class);
+            [$antes, $despues] = $svc->restablecer($cotizacion, $netoAntes, fn ($c) => $this->totalDesdeLineas($c));
+            $svc->registrar($cotizacion, $antes, $despues, 'restablecer_precio', null, null, 'Restablecido al precio original');
+        });
+
+        return response()->json([
+            'message' => 'Precio restablecido al original.',
+            'total'   => (float) $cotizacion->fresh()->total,
+        ]);
     }
 
     /** ¿Es una cotización de Winperfil? (número sincronizado, PDF de Winperfil adjunto o líneas `winperfil`). */

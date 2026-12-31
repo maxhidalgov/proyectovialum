@@ -180,6 +180,7 @@ Route::middleware('auth:api')->group(function () {
     Route::get('/cotizaciones/{id}/materiales', [ProduccionController::class, 'resumenMateriales']);
     Route::post('/cotizaciones/{id}/duplicar', [CotizacionController::class, 'duplicar']);
     Route::patch('/cotizaciones/{id}/estado', [CotizacionController::class, 'cambiarEstado']);
+    Route::post('/cotizaciones/{id}/restablecer-precio', [CotizacionController::class, 'restablecerPrecio']);
     Route::patch('/cotizaciones/{id}/ajustar-precio', [CotizacionController::class, 'ajustarPrecioWinperfil']);
     Route::post('/cotizaciones/{id}/confirmar-import-winperfil', [CotizacionController::class, 'confirmarImportWinperfil']);
     Route::patch('/cotizaciones/{id}/desbloquear-precio', [\App\Http\Controllers\WinperfilController::class, 'desbloquearPrecio']);

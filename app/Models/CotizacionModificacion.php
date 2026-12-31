@@ -11,13 +11,18 @@ class CotizacionModificacion extends Model
 
     protected $fillable = [
         'cotizacion_id', 'tipo', 'oferta_anterior', 'oferta_nueva',
-        'total_anterior', 'total_nuevo', 'motivo', 'usuario_id',
+        'total_anterior', 'total_nuevo', 'motivo', 'usuario_id', 'base', 'valor_ingresado',
     ];
 
     protected $casts = [
         'total_anterior' => 'float',
         'total_nuevo'    => 'float',
     ];
+
+    public function usuario()
+    {
+        return $this->belongsTo(User::class, 'usuario_id');
+    }
 
     public function cotizacion()
     {
