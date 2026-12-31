@@ -9,6 +9,11 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-30 — Agente cotizador, etapa 2: set de evaluación (17 casos reales)
+- **Qué se hizo:** 17 casos (5 ventas reales + 12 cotizaciones en Evaluación, 31 ventanas, 8 tipos) con el pedido en lenguaje natural, lo que el agente debe entender y el precio de referencia. Datos sacados de producción con SELECT autorizados, sin datos de clientes.
+- **Archivos principales:** tests/Evaluacion/agente_cotizador_casos.json, tests/Evaluacion/README.md.
+- **Pendiente / ojo con:** falta el ejecutor (llama a la API de Claude, con costo); las Andes anteriores al 30-12 y la cot. 305 (precio 0 en una línea, total ajustado) llevan nota; faltan casos con datos incompletos.
+
 ## 2026-12-30 — Corredera Andes: fórmulas corregidas contra Winperfil y hoja de cortes
 - **Qué se hizo:** `calcularCorrederaAndes` tenía el ancho de hoja 36 mm corto (`ancho/2 − 34`; correcto `ancho/2 + 2,4`, las hojas se traslapan), el refuerzo de hoja −117 (correcto −129) y traslapo/refuerzo de marco con 1 mm de diferencia. Vidrio, junquillo y refuerzos salían mal por arrastre. Se verificó contra la pauta de corte de Winperfil de la #305 (1200×1000 y 900×600, coinciden). Además `CortesService` ahora tiene el caso 46 (Andes) para la hoja de cortes.
 - **Archivos principales:** app/Services/CalculoVentanaService.php, app/Services/CortesService.php.

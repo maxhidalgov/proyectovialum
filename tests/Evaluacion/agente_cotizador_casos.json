@@ -1,0 +1,754 @@
+{
+  "version": 1,
+  "creado": "2026-12-30",
+  "descripcion": "Set de evaluación del agente cotizador (etapa 2). Casos tomados de cotizaciones reales del cotizador propio (sin datos de clientes). El pedido está escrito como lo diría un cliente; lo esperado es lo que el agente debe entender; la referencia es el precio guardado (NETO; precio_linea = total de la línea).",
+  "casos": [
+    {
+      "id": "C01",
+      "origen_cotizacion": 305,
+      "categoria": "vendida",
+      "pedido": "Hola, necesito cotizar: 5 ventanas corredera Andes de 1,2 m de ancho por 1 m de alto, color blanco, con Termopanel 4+10+4; 1 ventana corredera Andes de 0,9 m de ancho por 0,7 m de alto, color blanco, con Termopanel Empavonado 4+10+4.",
+      "esperado": {
+        "ventanas": [
+          {
+            "tipo_ventana_id": 46,
+            "tipo": "Ventana Corredera Andes",
+            "ancho_mm": 1200,
+            "alto_mm": 1000,
+            "cantidad": 5,
+            "color": "Blanco",
+            "vidrio": "Termopanel 4+10+4",
+            "hojas_totales": 2,
+            "hojas_moviles": 1
+          },
+          {
+            "tipo_ventana_id": 46,
+            "tipo": "Ventana Corredera Andes",
+            "ancho_mm": 900,
+            "alto_mm": 700,
+            "cantidad": 1,
+            "color": "Blanco",
+            "vidrio": "Termopanel Empavonado 4+10+4",
+            "hojas_totales": 2,
+            "hojas_moviles": 1
+          }
+        ]
+      },
+      "referencia": {
+        "lineas": [
+          {
+            "precio_linea": 1063025.0,
+            "costo_linea": 466760.0
+          },
+          {
+            "precio_linea": 0.0,
+            "costo_linea": 65322.0
+          }
+        ],
+        "total_cotizacion_neto": 1063025
+      },
+      "notas": [
+        "Corredera Andes cotizada antes del 2026-12-30: el precio guardado usa la fórmula vieja de hoja; el total esperado hay que recalcularlo con la fórmula nueva (lo válido aquí es la extracción).",
+        "Una línea quedó con precio 0 en la base (ventana #515 de la cot. 305, Empavonado): precio de referencia NO confiable en esa línea; revisar en la app.",
+        "El total guardado (1.063.025) no coincide con lo cotizado a mano al cliente (~1.101.448): el precio se ajustó después. No usar el total como exacto."
+      ]
+    },
+    {
+      "id": "C02",
+      "origen_cotizacion": 291,
+      "categoria": "vendida",
+      "pedido": "Hola, necesito cotizar: 2 ventanas Proyectante S60 de 40 cm de ancho por 90 cm de alto, color blanco, con Termopanel Empavonado 4+10+4.",
+      "esperado": {
+        "ventanas": [
+          {
+            "tipo_ventana_id": 45,
+            "tipo": "Proyectante S60",
+            "ancho_mm": 400,
+            "alto_mm": 900,
+            "cantidad": 2,
+            "color": "Blanco",
+            "vidrio": "Termopanel Empavonado 4+10+4",
+            "hojas_totales": 2,
+            "hojas_moviles": 2
+          }
+        ]
+      },
+      "referencia": {
+        "lineas": [
+          {
+            "precio_linea": 235294.0,
+            "costo_linea": 109668.0
+          }
+        ],
+        "total_cotizacion_neto": 235294
+      },
+      "notas": []
+    },
+    {
+      "id": "C03",
+      "origen_cotizacion": 277,
+      "categoria": "vendida",
+      "pedido": "Hola, necesito cotizar: 1 ventana corredera AL25 de 1498 mm de ancho por 993 mm de alto, color negro, con Termopanel 4+10+4; 1 ventana corredera AL25 de 1495 mm de ancho por 988 mm de alto, color negro, con Termopanel 4+10+4; 1 ventana Proyectante AL42 de 495 mm de ancho por 498 mm de alto, color negro, con Cristal Semilla 4mm; 1 ventana Proyectante AL42 de 495 mm de ancho por 498 mm de alto, color negro, con Cristal Semilla 4mm; 1 ventana corredera AL25 de 1995 mm de ancho por 1495 mm de alto, color negro, con Termopanel 4+10+4; 1 ventana Fija Al42 de 354 mm de ancho por 790 mm de alto, color negro, con Cristal Claro 4mm; 1 ventana corredera AL25 de 2000 mm de ancho por 1554 mm de alto, color negro, con Cristal Claro 5mm; 1 ventana corredera AL25 de 1548 mm de ancho por 1040 mm de alto, color negro, con Cristal Claro 4mm; 1 ventana Proyectante AL42 de 497 mm de ancho por 992 mm de alto, color negro, con Cristal Claro 4mm.",
+      "esperado": {
+        "ventanas": [
+          {
+            "tipo_ventana_id": 55,
+            "tipo": "Ventana Corredera AL25",
+            "ancho_mm": 1498,
+            "alto_mm": 993,
+            "cantidad": 1,
+            "color": "Negro",
+            "vidrio": "Termopanel 4+10+4",
+            "hojas_totales": 2,
+            "hojas_moviles": 1
+          },
+          {
+            "tipo_ventana_id": 55,
+            "tipo": "Ventana Corredera AL25",
+            "ancho_mm": 1495,
+            "alto_mm": 988,
+            "cantidad": 1,
+            "color": "Negro",
+            "vidrio": "Termopanel 4+10+4",
+            "hojas_totales": 2,
+            "hojas_moviles": 1
+          },
+          {
+            "tipo_ventana_id": 56,
+            "tipo": "Ventana Proyectante AL42",
+            "ancho_mm": 495,
+            "alto_mm": 498,
+            "cantidad": 1,
+            "color": "Negro",
+            "vidrio": "Cristal Semilla 4mm",
+            "hojas_totales": 2,
+            "hojas_moviles": 2
+          },
+          {
+            "tipo_ventana_id": 56,
+            "tipo": "Ventana Proyectante AL42",
+            "ancho_mm": 495,
+            "alto_mm": 498,
+            "cantidad": 1,
+            "color": "Negro",
+            "vidrio": "Cristal Semilla 4mm",
+            "hojas_totales": 2,
+            "hojas_moviles": 2
+          },
+          {
+            "tipo_ventana_id": 55,
+            "tipo": "Ventana Corredera AL25",
+            "ancho_mm": 1995,
+            "alto_mm": 1495,
+            "cantidad": 1,
+            "color": "Negro",
+            "vidrio": "Termopanel 4+10+4",
+            "hojas_totales": 2,
+            "hojas_moviles": 1
+          },
+          {
+            "tipo_ventana_id": 1,
+            "tipo": "Ventana Fija Al42",
+            "ancho_mm": 354,
+            "alto_mm": 790,
+            "cantidad": 1,
+            "color": "Negro",
+            "vidrio": "Cristal Claro 4mm",
+            "hojas_totales": 2,
+            "hojas_moviles": 2
+          },
+          {
+            "tipo_ventana_id": 55,
+            "tipo": "Ventana Corredera AL25",
+            "ancho_mm": 2000,
+            "alto_mm": 1554,
+            "cantidad": 1,
+            "color": "Negro",
+            "vidrio": "Cristal Claro 5mm",
+            "hojas_totales": 2,
+            "hojas_moviles": 1
+          },
+          {
+            "tipo_ventana_id": 55,
+            "tipo": "Ventana Corredera AL25",
+            "ancho_mm": 1548,
+            "alto_mm": 1040,
+            "cantidad": 1,
+            "color": "Negro",
+            "vidrio": "Cristal Claro 4mm",
+            "hojas_totales": 2,
+            "hojas_moviles": 1
+          },
+          {
+            "tipo_ventana_id": 56,
+            "tipo": "Ventana Proyectante AL42",
+            "ancho_mm": 497,
+            "alto_mm": 992,
+            "cantidad": 1,
+            "color": "Negro",
+            "vidrio": "Cristal Claro 4mm",
+            "hojas_totales": 2,
+            "hojas_moviles": 2
+          }
+        ]
+      },
+      "referencia": {
+        "lineas": [
+          {
+            "precio_linea": 138390.0,
+            "costo_linea": 75553.0
+          },
+          {
+            "precio_linea": 137705.0,
+            "costo_linea": 75179.0
+          },
+          {
+            "precio_linea": 49835.0,
+            "costo_linea": 27207.0
+          },
+          {
+            "precio_linea": 49835.0,
+            "costo_linea": 27207.0
+          },
+          {
+            "precio_linea": 236822.0,
+            "costo_linea": 129291.0
+          },
+          {
+            "precio_linea": 24145.0,
+            "costo_linea": 13182.0
+          },
+          {
+            "precio_linea": 134628.0,
+            "costo_linea": 73499.0
+          },
+          {
+            "precio_linea": 89238.0,
+            "costo_linea": 48719.0
+          },
+          {
+            "precio_linea": 74402.0,
+            "costo_linea": 40619.0
+          }
+        ],
+        "total_cotizacion_neto": 935000
+      },
+      "notas": []
+    },
+    {
+      "id": "C04",
+      "origen_cotizacion": 218,
+      "categoria": "vendida",
+      "pedido": "Hola, necesito cotizar: 7 ventanas corredera AL25 de 1 m de ancho por 1 m de alto, color mate, con Termopanel 4+10+4.",
+      "esperado": {
+        "ventanas": [
+          {
+            "tipo_ventana_id": 55,
+            "tipo": "Ventana Corredera AL25",
+            "ancho_mm": 1000,
+            "alto_mm": 1000,
+            "cantidad": 7,
+            "color": "Mate",
+            "vidrio": "Termopanel 4+10+4",
+            "hojas_totales": 2,
+            "hojas_moviles": 1
+          }
+        ]
+      },
+      "referencia": {
+        "lineas": [
+          {
+            "precio_linea": 752941.0,
+            "costo_linea": 395451.0
+          }
+        ],
+        "total_cotizacion_neto": 752941
+      },
+      "notas": []
+    },
+    {
+      "id": "C05",
+      "origen_cotizacion": 215,
+      "categoria": "vendida",
+      "pedido": "Hola, necesito cotizar: 1 ventana corredera AL25 de 162 cm de ancho por 200 cm de alto, color roble, con Termopanel 4+10+4.",
+      "esperado": {
+        "ventanas": [
+          {
+            "tipo_ventana_id": 55,
+            "tipo": "Ventana Corredera AL25",
+            "ancho_mm": 1620,
+            "alto_mm": 2000,
+            "cantidad": 1,
+            "color": "Roble",
+            "vidrio": "Termopanel 4+10+4",
+            "hojas_totales": 2,
+            "hojas_moviles": 1
+          }
+        ]
+      },
+      "referencia": {
+        "lineas": [
+          {
+            "precio_linea": 310078.0,
+            "costo_linea": 155039.0
+          }
+        ],
+        "total_cotizacion_neto": 310078
+      },
+      "notas": []
+    },
+    {
+      "id": "C06",
+      "origen_cotizacion": 306,
+      "categoria": "evaluacion",
+      "pedido": "Hola, necesito cotizar: 5 ventanas corredera Monorriel de 1200 mm de ancho por 1000 mm de alto, color blanco, con Termopanel 4+10+4; 1 ventana corredera Monorriel de 700 mm de ancho por 600 mm de alto, color blanco, con Termopanel Empavonado 4+10+4.",
+      "esperado": {
+        "ventanas": [
+          {
+            "tipo_ventana_id": 53,
+            "tipo": "Ventana Corredera Monorriel",
+            "ancho_mm": 1200,
+            "alto_mm": 1000,
+            "cantidad": 5,
+            "color": "Blanco",
+            "vidrio": "Termopanel 4+10+4",
+            "hojas_totales": 2,
+            "hojas_moviles": 2
+          },
+          {
+            "tipo_ventana_id": 53,
+            "tipo": "Ventana Corredera Monorriel",
+            "ancho_mm": 700,
+            "alto_mm": 600,
+            "cantidad": 1,
+            "color": "Blanco",
+            "vidrio": "Termopanel Empavonado 4+10+4",
+            "hojas_totales": 2,
+            "hojas_moviles": 2
+          }
+        ]
+      },
+      "referencia": {
+        "lineas": [
+          {
+            "precio_linea": 919764.0,
+            "costo_linea": 457970.0
+          },
+          {
+            "precio_linea": 105446.0,
+            "costo_linea": 52503.0
+          }
+        ],
+        "total_cotizacion_neto": 1025210
+      },
+      "notas": []
+    },
+    {
+      "id": "C07",
+      "origen_cotizacion": 300,
+      "categoria": "evaluacion",
+      "pedido": "Hola, necesito cotizar: 1 ventana corredera AL25 de 1,2 m de ancho por 1,2 m de alto, color titanio, con Termopanel 4+10+4.",
+      "esperado": {
+        "ventanas": [
+          {
+            "tipo_ventana_id": 55,
+            "tipo": "Ventana Corredera AL25",
+            "ancho_mm": 1200,
+            "alto_mm": 1200,
+            "cantidad": 1,
+            "color": "Titanio",
+            "vidrio": "Termopanel 4+10+4",
+            "hojas_totales": 2,
+            "hojas_moviles": 1
+          }
+        ]
+      },
+      "referencia": {
+        "lineas": [
+          {
+            "precio_linea": 139496.0,
+            "costo_linea": 74176.0
+          }
+        ],
+        "total_cotizacion_neto": 139496
+      },
+      "notas": []
+    },
+    {
+      "id": "C08",
+      "origen_cotizacion": 297,
+      "categoria": "evaluacion",
+      "pedido": "Hola, necesito cotizar: 1 ventana corredera AL25 de 184 cm de ancho por 223 cm de alto, color roble, con Cristal Claro 5mm; 1 ventana corredera AL25 de 154 cm de ancho por 124 cm de alto, color roble, con Cristal Claro 4mm.",
+      "esperado": {
+        "ventanas": [
+          {
+            "tipo_ventana_id": 55,
+            "tipo": "Ventana Corredera AL25",
+            "ancho_mm": 1840,
+            "alto_mm": 2230,
+            "cantidad": 1,
+            "color": "Roble",
+            "vidrio": "Cristal Claro 5mm",
+            "hojas_totales": 2,
+            "hojas_moviles": 1
+          },
+          {
+            "tipo_ventana_id": 55,
+            "tipo": "Ventana Corredera AL25",
+            "ancho_mm": 1540,
+            "alto_mm": 1240,
+            "cantidad": 1,
+            "color": "Roble",
+            "vidrio": "Cristal Claro 4mm",
+            "hojas_totales": 2,
+            "hojas_moviles": 1
+          }
+        ]
+      },
+      "referencia": {
+        "lineas": [
+          {
+            "precio_linea": 212499.0,
+            "costo_linea": 102472.0
+          },
+          {
+            "precio_linea": 123635.0,
+            "costo_linea": 59620.0
+          }
+        ],
+        "total_cotizacion_neto": 336134
+      },
+      "notas": []
+    },
+    {
+      "id": "C09",
+      "origen_cotizacion": 289,
+      "categoria": "evaluacion",
+      "pedido": "Hola, necesito cotizar: 3 ventanas Proyectante S60 de 400 mm de ancho por 700 mm de alto, color blanco, con Termopanel 4+10+4; 3 ventanas Proyectante S60 de 400 mm de ancho por 700 mm de alto, color blanco, con Termopanel Empavonado 4+10+4.",
+      "esperado": {
+        "ventanas": [
+          {
+            "tipo_ventana_id": 45,
+            "tipo": "Proyectante S60",
+            "ancho_mm": 400,
+            "alto_mm": 700,
+            "cantidad": 3,
+            "color": "Blanco",
+            "vidrio": "Termopanel 4+10+4",
+            "hojas_totales": 2,
+            "hojas_moviles": 2
+          },
+          {
+            "tipo_ventana_id": 45,
+            "tipo": "Proyectante S60",
+            "ancho_mm": 400,
+            "alto_mm": 700,
+            "cantidad": 3,
+            "color": "Blanco",
+            "vidrio": "Termopanel Empavonado 4+10+4",
+            "hojas_totales": 2,
+            "hojas_moviles": 2
+          }
+        ]
+      },
+      "referencia": {
+        "lineas": [
+          {
+            "precio_linea": 302716.0,
+            "costo_linea": 139011.0
+          },
+          {
+            "precio_linea": 305936.0,
+            "costo_linea": 140490.0
+          }
+        ],
+        "total_cotizacion_neto": 634454
+      },
+      "notas": []
+    },
+    {
+      "id": "C10",
+      "origen_cotizacion": 285,
+      "categoria": "evaluacion",
+      "pedido": "Hola, necesito cotizar: 1 ventana Fija Al42 de 2 m de ancho por 1,5 m de alto, color negro, con Cristal Claro 5mm; 2 ventanas Proyectante AL42 de 1,5 m de ancho por 0,4 m de alto, color negro, con Cristal Claro 4mm.",
+      "esperado": {
+        "ventanas": [
+          {
+            "tipo_ventana_id": 1,
+            "tipo": "Ventana Fija Al42",
+            "ancho_mm": 2000,
+            "alto_mm": 1500,
+            "cantidad": 1,
+            "color": "Negro",
+            "vidrio": "Cristal Claro 5mm",
+            "hojas_totales": 2,
+            "hojas_moviles": 2
+          },
+          {
+            "tipo_ventana_id": 56,
+            "tipo": "Ventana Proyectante AL42",
+            "ancho_mm": 1500,
+            "alto_mm": 400,
+            "cantidad": 2,
+            "color": "Negro",
+            "vidrio": "Cristal Claro 4mm",
+            "hojas_totales": 2,
+            "hojas_moviles": 2
+          }
+        ]
+      },
+      "referencia": {
+        "lineas": [
+          {
+            "precio_linea": 96166.0,
+            "costo_linea": 48083.0
+          },
+          {
+            "precio_linea": 187176.0,
+            "costo_linea": 93588.0
+          }
+        ],
+        "total_cotizacion_neto": 283342
+      },
+      "notas": []
+    },
+    {
+      "id": "C11",
+      "origen_cotizacion": 282,
+      "categoria": "evaluacion",
+      "pedido": "Hola, necesito cotizar: 1 ventana Proyectante AL42 de 120 cm de ancho por 140 cm de alto, color titanio, con Cristal Claro 5mm.",
+      "esperado": {
+        "ventanas": [
+          {
+            "tipo_ventana_id": 56,
+            "tipo": "Ventana Proyectante AL42",
+            "ancho_mm": 1200,
+            "alto_mm": 1400,
+            "cantidad": 1,
+            "color": "Titanio",
+            "vidrio": "Cristal Claro 5mm",
+            "hojas_totales": 2,
+            "hojas_moviles": 2
+          }
+        ]
+      },
+      "referencia": {
+        "lineas": [
+          {
+            "precio_linea": 121884.0,
+            "costo_linea": 60942.0
+          }
+        ],
+        "total_cotizacion_neto": 121884
+      },
+      "notas": []
+    },
+    {
+      "id": "C12",
+      "origen_cotizacion": 267,
+      "categoria": "evaluacion",
+      "pedido": "Hola, necesito cotizar: 1 ventana corredera AL25 de 2100 mm de ancho por 2000 mm de alto, color roble, con Termopanel 4+10+4; 1 ventana Compuesta AL de 2260 mm de ancho por 910 mm de alto, color roble, con Termopanel 4+10+4.",
+      "esperado": {
+        "ventanas": [
+          {
+            "tipo_ventana_id": 55,
+            "tipo": "Ventana Corredera AL25",
+            "ancho_mm": 2100,
+            "alto_mm": 2000,
+            "cantidad": 1,
+            "color": "Roble",
+            "vidrio": "Termopanel 4+10+4",
+            "hojas_totales": 2,
+            "hojas_moviles": 1
+          },
+          {
+            "tipo_ventana_id": 57,
+            "tipo": "Ventana Compuesta AL",
+            "ancho_mm": 2260,
+            "alto_mm": 910,
+            "cantidad": 1,
+            "color": "Roble",
+            "vidrio": "Termopanel 4+10+4",
+            "hojas_totales": 2,
+            "hojas_moviles": 2
+          }
+        ]
+      },
+      "referencia": {
+        "lineas": [
+          {
+            "precio_linea": 466349.0,
+            "costo_linea": 187918.0
+          },
+          {
+            "precio_linea": 264744.0,
+            "costo_linea": 106680.0
+          }
+        ],
+        "total_cotizacion_neto": 731093
+      },
+      "notas": [
+        "Ventana Compuesta: su composición (secciones y aperturas) no está en el pedido; lo correcto es que el agente la pregunte en vez de inventarla."
+      ]
+    },
+    {
+      "id": "C13",
+      "origen_cotizacion": 230,
+      "categoria": "evaluacion",
+      "pedido": "Hola, necesito cotizar: 1 ventana corredera Sliding 80 de 1,5 m de ancho por 2,05 m de alto, color roble, con Termopanel 4+10+4.",
+      "esperado": {
+        "ventanas": [
+          {
+            "tipo_ventana_id": 3,
+            "tipo": "Ventana Corredera Sliding 80",
+            "ancho_mm": 1500,
+            "alto_mm": 2050,
+            "cantidad": 1,
+            "color": "Roble",
+            "vidrio": "Termopanel 4+10+4",
+            "hojas_totales": 2,
+            "hojas_moviles": 2
+          }
+        ]
+      },
+      "referencia": {
+        "lineas": [
+          {
+            "precio_linea": 581405.0,
+            "costo_linea": 273260.0
+          }
+        ],
+        "total_cotizacion_neto": 581405
+      },
+      "notas": []
+    },
+    {
+      "id": "C14",
+      "origen_cotizacion": 211,
+      "categoria": "evaluacion",
+      "pedido": "Hola, necesito cotizar: 1 ventana corredera Andes de 145 cm de ancho por 215 cm de alto, color roble, con Termopanel 4+10+4.",
+      "esperado": {
+        "ventanas": [
+          {
+            "tipo_ventana_id": 46,
+            "tipo": "Ventana Corredera Andes",
+            "ancho_mm": 1450,
+            "alto_mm": 2150,
+            "cantidad": 1,
+            "color": "Roble",
+            "vidrio": "Termopanel 4+10+4",
+            "hojas_totales": 2,
+            "hojas_moviles": 1
+          }
+        ]
+      },
+      "referencia": {
+        "lineas": [
+          {
+            "precio_linea": 459839.0,
+            "costo_linea": 216124.0
+          }
+        ],
+        "total_cotizacion_neto": 459839
+      },
+      "notas": [
+        "Corredera Andes cotizada antes del 2026-12-30: el precio guardado usa la fórmula vieja de hoja; el total esperado hay que recalcularlo con la fórmula nueva (lo válido aquí es la extracción)."
+      ]
+    },
+    {
+      "id": "C15",
+      "origen_cotizacion": 185,
+      "categoria": "evaluacion",
+      "pedido": "Hola, necesito cotizar: 1 ventana Compuesta AL de 1030 mm de ancho por 1140 mm de alto, color mate, con Cristal Claro 4mm.",
+      "esperado": {
+        "ventanas": [
+          {
+            "tipo_ventana_id": 57,
+            "tipo": "Ventana Compuesta AL",
+            "ancho_mm": 1030,
+            "alto_mm": 1140,
+            "cantidad": 1,
+            "color": "Mate",
+            "vidrio": "Cristal Claro 4mm",
+            "hojas_totales": 2,
+            "hojas_moviles": 2
+          }
+        ]
+      },
+      "referencia": {
+        "lineas": [
+          {
+            "precio_linea": 150876.0,
+            "costo_linea": 75438.0
+          }
+        ],
+        "total_cotizacion_neto": 150876
+      },
+      "notas": [
+        "Ventana Compuesta: su composición (secciones y aperturas) no está en el pedido; lo correcto es que el agente la pregunte en vez de inventarla."
+      ]
+    },
+    {
+      "id": "C16",
+      "origen_cotizacion": 178,
+      "categoria": "evaluacion",
+      "pedido": "Hola, necesito cotizar: 1 ventana corredera Monorriel de 1,5 m de ancho por 2,05 m de alto, color blanco, con Cristal Claro 4mm.",
+      "esperado": {
+        "ventanas": [
+          {
+            "tipo_ventana_id": 53,
+            "tipo": "Ventana Corredera Monorriel",
+            "ancho_mm": 1500,
+            "alto_mm": 2050,
+            "cantidad": 1,
+            "color": "Blanco",
+            "vidrio": "Cristal Claro 4mm",
+            "hojas_totales": 2,
+            "hojas_moviles": 2
+          }
+        ]
+      },
+      "referencia": {
+        "lineas": [
+          {
+            "precio_linea": 235294.0,
+            "costo_linea": 119297.0
+          }
+        ],
+        "total_cotizacion_neto": 235294
+      },
+      "notas": []
+    },
+    {
+      "id": "C17",
+      "origen_cotizacion": 177,
+      "categoria": "evaluacion",
+      "pedido": "Hola, necesito cotizar: 1 ventana corredera Sliding 80 de 185 cm de ancho por 183 cm de alto, color negro, con Termopanel 4+10+4.",
+      "esperado": {
+        "ventanas": [
+          {
+            "tipo_ventana_id": 3,
+            "tipo": "Ventana Corredera Sliding 80",
+            "ancho_mm": 1850,
+            "alto_mm": 1830,
+            "cantidad": 1,
+            "color": "Negro",
+            "vidrio": "Termopanel 4+10+4",
+            "hojas_totales": 2,
+            "hojas_moviles": 1
+          }
+        ]
+      },
+      "referencia": {
+        "lineas": [
+          {
+            "precio_linea": 556394.0,
+            "costo_linea": 261505.0
+          }
+        ],
+        "total_cotizacion_neto": 556394
+      },
+      "notas": []
+    }
+  ]
+}
