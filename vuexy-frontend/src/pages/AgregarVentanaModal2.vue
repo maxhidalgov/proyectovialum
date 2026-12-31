@@ -1573,9 +1573,16 @@ watch(
 
       isResettingVentana = true
       // Simplemente asignar TODO - sin inferencia
+      // Los ids que vienen de la base pueden llegar como texto («65»); los selects y las comparaciones usan números
+      const aNumero = (x) => (x === null || x === undefined || x === '' || isNaN(Number(x))) ? x : Number(x)
+      const cargada = { ...baseVentana, ...props.ventana }
       ventana.value = {
-        ...baseVentana,
-        ...props.ventana
+        ...cargada,
+        tipo: aNumero(cargada.tipo),
+        material: aNumero(cargada.material),
+        color: aNumero(cargada.color),
+        tipoVidrio: aNumero(cargada.tipoVidrio),
+        productoVidrioProveedor: aNumero(cargada.productoVidrioProveedor),
       }
 
       console.log('✅ MODAL - Ventana asignada:', ventana.value)
@@ -1672,7 +1679,7 @@ async function recalcularCostos() {
         producto_id: p.id,
         proveedor_id: cpp.proveedor_id,
       })))
-      .find(p => p.id === ventana.value.productoVidrioProveedor)
+      .find(p => Number(p.id) === Number(ventana.value.productoVidrioProveedor))
 
     if (!relacion) {
       console.error('❌ No se encontró la relación producto-proveedor para ID:', ventana.value.productoVidrioProveedor)
@@ -1886,7 +1893,7 @@ watch(
 watch(() => ventana.value.productoVidrioProveedor, (nuevoId) => {
   const producto = props.productosVidrio
     .flatMap(p => p.colores_por_proveedor.map(cpp => ({ ...p, cpp })))
-    .find(p => p.cpp.id === nuevoId)
+    .find(p => Number(p.cpp.id) === Number(nuevoId))
   ventana.value.productoVidrio = producto ? producto.id : null
 })
 

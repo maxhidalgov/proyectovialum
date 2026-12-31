@@ -374,8 +374,8 @@
         @guardar="guardarVentana"
       />
 
-      <!-- Modal para EDITAR ventana -->
-      <EditarVentanaModal
+      <!-- Modal para EDITAR ventana: el MISMO componente que agregar (con la prop `ventana` entra en modo edición) -->
+      <AgregarVentanaModal
         v-model:mostrar="mostrarModalEditar"
         :ventana="ventanaEnEdicion"
         :materiales="materiales"
@@ -383,6 +383,10 @@
         :tiposVidrio="tiposVidrio"
         :productosVidrio="productosVidrio"
         :tiposVentana="tiposVentanaTodos"
+        :material-default="cotizacion.material"
+        :color-default="cotizacion.color"
+        :tipo-vidrio-default="cotizacion.tipoVidrio"
+        :producto-vidrio-default="cotizacion.productoVidrioProveedor"
         @guardar="guardarVentana"
       />
 
@@ -906,7 +910,6 @@ import Visor3D from '@/layouts/components/Visor3D.vue'
 import { color } from 'three/src/nodes/TSL.js'
 import VistaVentanaCorrederaAndes from '@/components/VistaVentanaCorrederaAndes.vue'
 import AgregarVentanaModal from '@/pages/AgregarVentanaModal2.vue'
-import EditarVentanaModal from '@/pages/EditarVentanaModal.vue'
 import ModalProductos from '@/pages/ModalProductos.vue'
 import VentanaFijaAL42 from '@/components/VistaVentanaFijaAL42.vue'
 import VentanaEditor from '@/components/VistaVentanaFijaS60.vue'

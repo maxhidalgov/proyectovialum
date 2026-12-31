@@ -9,6 +9,11 @@ Entradas más recientes arriba. Formato:
 
 ---
 
+## 2026-12-30 — Cotizador: un solo modal para crear y editar ventanas (sin publicar)
+- **Qué se hizo:** la edición usa el mismo `AgregarVentanaModal2.vue` (modo edición por la prop `ventana`); se borró `EditarVentanaModal.vue` (copia recortada sin Bay Window, puerta, mampara, lado del Monorriel, compuesta dinámica, y con listas sin filtrar). Arreglo necesario: los ids de la base llegan como texto («65») y el cálculo comparaba con `===`, por lo que en edición no calculaba y «Guardar cambios» quedaba bloqueado; ahora se convierten a número y se compara con `Number()`.
+- **Archivos principales:** vuexy-frontend/src/pages/AgregarVentanaModal2.vue, vuexy-frontend/src/pages/cotizador/index.vue.
+- **Pendiente / ojo con:** probado con Edge sin interfaz contra la BD local (todos los tipos abren, calculan y habilitan Guardar; crear sigue igual). Sigue igual que antes: al abrir una ventana se recalcula el precio (en una cotización local 250.450 pasó a 316.656 al guardar sin tocar nada). Falta rebuild y publicar.
+
 ## 2026-12-30 — Cotizaciones: no se guarda una ventana con costo pero precio $0
 - **Qué se hizo:** `CotizacionController::store/update` rechazan (422, mensaje con la ventana afectada) una ventana con costo > 0 y precio 0, que dejaba el total sin esa línea (caso cot. #305, V2 en $0 tras editar y «Ajustar precio»). 3 tests.
 - **Archivos principales:** app/Http/Controllers/CotizacionController.php, tests/Unit/Precios/EditarDuplicarCotizacionTest.php.
