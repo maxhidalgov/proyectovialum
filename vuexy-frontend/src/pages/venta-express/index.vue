@@ -6,6 +6,9 @@
         <h1 class="text-h5 font-weight-bold">Venta Express</h1>
         <p class="text-caption text-grey mt-1">Emite una boleta o factura rápida directo a Bsale</p>
       </div>
+      <VBtn variant="tonal" color="warning" class="text-none" prepend-icon="mdi-note-text-outline" @click="abrirNotas">
+        Notas abiertas
+      </VBtn>
       <VBtnToggle
         v-model="tipo"
         mandatory
@@ -265,6 +268,15 @@
                 Crear cliente nuevo
               </VBtn>
             </template>
+
+            <VAlert
+              v-if="notasCliente.length && tipo !== 'cotizacion'"
+              type="warning" variant="tonal" density="compact" class="mt-2 mb-0"
+            >
+              Este cliente tiene {{ notasCliente.length }} nota{{ notasCliente.length > 1 ? 's' : '' }} de venta abierta{{ notasCliente.length > 1 ? 's' : '' }}
+              ({{ notasCliente.map(n => n.folio).join(', ') }}). Si es la misma venta, emite la boleta/factura desde
+              <a href="#" @click.prevent="abrirNotas">Notas abiertas</a> para no cobrarla dos veces.
+            </VAlert>
 
             <VDivider class="my-3" />
 
@@ -578,6 +590,74 @@
             <VBtn color="primary" @click="nuevaVenta">Nueva</VBtn>
           </div>
         </VCardText>
+      </VCard>
+    </VDialog>
+
+    <!-- ── Notas de venta abiertas (sin boleta/factura) ───────────────────── -->
+    <VDialog v-model="notasDlg.show" max-width="720">
+      <VCard>
+        <VCardTitle class="pa-4 pb-2 d-flex align-center gap-2">
+          <VIcon color="warning">mdi-note-text-outline</VIcon> Notas de venta abiertas
+        </VCardTitle>
+        <VCardText>
+          <div v-if="notasDlg.loading" class="text-center pa-4"><VProgressCircular indeterminate /></div>
+          <div v-else-if="!notasDlg.lista.length" class="text-medium-emphasis pa-2">No hay notas de venta pendientes de documento.</div>
+          <div v-for="n in notasDlg.lista" :key="n.id" class="pa-3 rounded border mb-2">
+            <div class="d-flex align-center justify-space-between flex-wrap gap-2">
+              <div>
+                <span class="font-weight-bold">{{ n.folio }}</span>
+                <span class="text-medium-emphasis"> · {{ n.cliente || 'Sin cliente' }} · {{ n.fecha }}</span>
+                <div class="text-body-2">
+                  Total {{ clp(n.total) }} · Pagado {{ clp(n.pagado) }} ·
+                  <span :class="n.por_cobrar > 0 ? 'text-warning font-weight-bold' : 'text-success'">Por cobrar {{ clp(n.por_cobrar) }}</span>
+                </div>
+              </div>
+              <div class="d-flex gap-2">
+                <VBtn v-if="n.pdf" size="small" variant="text" color="error" prepend-icon="mdi-file-pdf-box" :href="n.pdf" target="_blank">PDF</VBtn>
+                <VBtn size="small" color="secondary" variant="flat" @click="abrirEmitirNota(n, 'boleta')">Boleta</VBtn>
+                <VBtn size="small" color="primary" variant="flat" @click="abrirEmitirNota(n, 'factura')">Factura</VBtn>
+              </div>
+            </div>
+          </div>
+        </VCardText>
+        <VCardActions><VSpacer /><VBtn variant="text" @click="notasDlg.show = false">Cerrar</VBtn></VCardActions>
+      </VCard>
+    </VDialog>
+
+    <!-- ── Emitir boleta/factura desde una nota (traspaso del pago) ───────── -->
+    <VDialog v-model="emiteNota.show" max-width="480" persistent>
+      <VCard v-if="emiteNota.nota">
+        <VCardTitle class="pa-4 pb-1">{{ emiteNota.tipo === 'boleta' ? 'Boleta' : 'Factura' }} desde {{ emiteNota.nota.folio }}</VCardTitle>
+        <VCardText>
+          <div class="d-flex justify-space-between mb-1"><span class="text-medium-emphasis">Cliente</span><span class="font-weight-medium">{{ emiteNota.nota.cliente }}</span></div>
+          <div class="d-flex justify-space-between mb-1"><span class="text-medium-emphasis">Total</span><span>{{ clp(emiteNota.nota.total) }}</span></div>
+          <div class="d-flex justify-space-between mb-3"><span class="text-medium-emphasis">Ya pagado en la nota</span><span>{{ clp(emiteNota.nota.pagado) }}</span></div>
+          <VAlert v-if="emiteNota.nota.pagado > 0" type="info" variant="tonal" density="compact" class="mb-3">
+            Ese pago (y su conciliación) pasa automáticamente a este documento; la nota deja de contar como abono.
+          </VAlert>
+          <template v-if="emiteNota.nota.por_cobrar > 0">
+            <div class="text-subtitle-2 font-weight-bold mb-1">Pago del saldo ({{ clp(emiteNota.nota.por_cobrar) }})</div>
+            <div v-for="(p, i) in emiteNota.pagos" :key="i" class="mb-2">
+              <div class="d-flex align-center gap-2">
+                <VSelect v-model="p.forma_pago" :items="formasPago" item-title="label" item-value="value" density="compact" variant="outlined" hide-details style="max-width:150px" />
+                <VTextField v-model.number="p.monto" type="number" min="0" density="compact" variant="outlined" hide-details reverse prefix="$" />
+                <VBtn v-if="emiteNota.pagos.length > 1" icon size="x-small" variant="text" color="error" @click="emiteNota.pagos.splice(i, 1)"><VIcon size="16">mdi-close</VIcon></VBtn>
+              </div>
+              <VTextField v-if="esTarjeta(p.forma_pago)" v-model="p.voucher" label="N° voucher Transbank" density="compact" variant="outlined" hide-details class="mt-2" :error="!p.voucher" />
+            </div>
+            <VBtn size="x-small" variant="text" color="primary" prepend-icon="mdi-plus" @click="emiteNota.pagos.push({ forma_pago: 'efectivo', monto: 0, voucher: '' })">Dividir</VBtn>
+            <div class="text-caption mt-1" :class="emiteNotaOk ? 'text-success' : 'text-warning'">
+              Asignado {{ clp(emiteNotaTotal) }} / {{ clp(emiteNota.nota.por_cobrar) }}{{ emiteNotaOk ? ' ✓' : '' }}
+            </div>
+          </template>
+        </VCardText>
+        <VCardActions>
+          <VSpacer />
+          <VBtn variant="text" :disabled="emiteNota.loading" @click="emiteNota.show = false">Cancelar</VBtn>
+          <VBtn color="primary" variant="flat" :disabled="!emiteNotaOk" :loading="emiteNota.loading" @click="emitirNota">
+            Emitir {{ emiteNota.tipo === 'boleta' ? 'boleta' : 'factura' }}
+          </VBtn>
+        </VCardActions>
       </VCard>
     </VDialog>
 
@@ -1026,6 +1106,91 @@ async function guardarCotizacion() {
     snackMsg(e.response?.data?.error || 'No se pudo guardar la cotización', 'error')
   } finally {
     emitiendo.value = false
+  }
+}
+
+// ── Notas de venta abiertas + emitir desde la nota ───────────────────────
+const notasDlg = ref({ show: false, loading: false, lista: [] })
+const notasCliente = ref([])
+const emiteNota = ref({ show: false, nota: null, tipo: 'boleta', pagos: [], loading: false })
+
+async function cargarNotas() {
+  notasDlg.value.loading = true
+  try {
+    const { data } = await api.get('/api/venta-express/notas-abiertas')
+    notasDlg.value.lista = data
+  } catch (e) {
+    snackMsg('No se pudieron cargar las notas de venta', 'error')
+  } finally {
+    notasDlg.value.loading = false
+  }
+}
+async function abrirNotas() {
+  notasDlg.value.show = true
+  await cargarNotas()
+}
+// Aviso: si el cliente elegido tiene notas abiertas, recordar que el documento se emite desde la nota
+watch(() => cliente.value?.id, async id => {
+  notasCliente.value = []
+  if (!id) return
+  try {
+    const { data } = await api.get('/api/venta-express/notas-abiertas', { params: { cliente_id: id } })
+    notasCliente.value = data
+  } catch { /* el aviso es solo informativo */ }
+})
+
+function abrirEmitirNota(n, t) {
+  emiteNota.value = {
+    show: true, nota: n, tipo: t, loading: false,
+    pagos: n.por_cobrar > 0 ? [{ forma_pago: 'tarjeta_debito', monto: n.por_cobrar, voucher: '' }] : [],
+  }
+}
+const emiteNotaTotal = computed(() => emiteNota.value.pagos.reduce((s, p) => s + (Number(p.monto) || 0), 0))
+const emiteNotaOk = computed(() => {
+  const n = emiteNota.value.nota
+  if (!n) return false
+  if (n.por_cobrar <= 0) return true
+  return Math.abs(emiteNotaTotal.value - n.por_cobrar) < 1 &&
+    emiteNota.value.pagos.every(p => !(Number(p.monto) > 0) || !esTarjeta(p.forma_pago) || !!p.voucher)
+})
+
+async function emitirNota() {
+  const e = emiteNota.value
+  e.loading = true
+  try {
+    const { data } = await api.post(`/api/venta-express/nota-venta/${e.nota.id}/emitir`, {
+      tipo: e.tipo,
+      pagos: e.pagos.filter(p => Number(p.monto) > 0).map(p => ({ forma_pago: p.forma_pago, monto: Number(p.monto), voucher: p.voucher || undefined })),
+    })
+    resultado.value = {
+      show: true,
+      tipo: data.documento.tipo,
+      numero: data.documento.numero,
+      total: data.documento.total,
+      pdf: data.documento.pdf,
+      cliente: data.documento.cliente,
+      vidrios: [],
+      doc_id: data.doc_id,
+    }
+    docEnviar.value = {
+      show: false,
+      doc: {
+        id: data.doc_id,
+        tipo_documento_bsale_id: data.documento.tipo === 'Boleta' ? 1 : 5,
+        numero_documento_bsale: data.documento.numero,
+        cliente: data.documento.cliente,
+        email_sugerido: '',
+        telefono_sugerido: '',
+      },
+    }
+    emiteNota.value.show = false
+    notasDlg.value.show = false
+    notasCliente.value = notasCliente.value.filter(n => n.id !== e.nota.id)
+    if (data.advertencia) snackMsg(data.advertencia, 'warning')
+  } catch (err) {
+    snackMsg(err.response?.data?.error || err.response?.data?.message || 'No se pudo emitir el documento', 'error')
+  } finally {
+    e.loading = false
   }
 }
 

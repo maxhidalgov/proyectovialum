@@ -167,6 +167,12 @@ class VentaExpressController extends Controller
      */
     public function emitir(Request $request)
     {
+        return $this->emitirDocumento($request, null);
+    }
+
+    /** Núcleo de la emisión. Con $nota (emitir desde una nota de venta) no repite stock ni órdenes, y traspasa sus pagos. */
+    private function emitirDocumento(Request $request, ?\App\Models\Cotizacion $nota)
+    {
         $data = $request->validate([
             'tipo'               => 'required|in:boleta,factura',
             'cliente_id'         => 'nullable|integer|exists:clientes,id',
@@ -196,7 +202,7 @@ class VentaExpressController extends Controller
             'items.*.piezas'     => 'nullable|integer',
             'items.*.pulido'     => 'nullable|boolean',
             'items.*.pcp_id'     => 'nullable|integer',
-            'items.*.separador'  => ['nullable', 'string', \Illuminate\Validation\Rule::in(\App\Services\OrdenTermopanelService::SEPARADORES)],
+            'items.*.separador'  => 'nullable|string|in:' . implode(',', \App\Services\OrdenTermopanelService::SEPARADORES),
         ]);
 
         if (!$this->accessToken) {
@@ -323,7 +329,7 @@ class VentaExpressController extends Controller
 
         // Registrar local (aparece de inmediato en Registro de Ventas / Boletas / CxC)
         $doc = DocumentoFacturacion::create([
-            'cotizacion_id'           => null,
+            'cotizacion_id'           => $nota?->id,
             'tipo'                    => 'total',
             'porcentaje'              => 100,
             'monto'                   => $totalBruto,
@@ -364,19 +370,34 @@ class VentaExpressController extends Controller
             ]);
         }
 
+        // Desde una nota de venta: el stock y las órdenes ya se hicieron al crear la nota; solo se traspasan los pagos.
+        $advertencia = null;
+        if ($nota) {
+            try {
+                $this->absorberNota($nota, $doc);
+            } catch (\Throwable $e) {
+                Log::error('VentaExpress: falló el traspaso de la nota de venta al documento', ['nota' => $nota->id, 'doc' => $doc->id, 'error' => $e->getMessage()]);
+                $advertencia = 'El documento se emitió, pero no se pudo traspasar el pago de la nota: revisa los abonos de la cotización #' . $nota->id . ' para que no se cuenten doble.';
+            }
+        }
+
         // Descontar stock de los productos que controlan inventario (Fase 3)
         try {
-            $this->descontarStock($data['items'], $doc->id);
+            if (!$nota) {
+                $this->descontarStock($data['items'], $doc->id);
+            }
         } catch (\Throwable $e) {
             Log::warning('VentaExpress: no se pudo descontar stock', ['error' => $e->getMessage()]);
         }
 
         // Termopaneles que fabricamos nosotros: entran a Órdenes de termopanel (nunca frena la emisión)
         try {
-            app(\App\Services\OrdenTermopanelService::class)->desdeVenta(
-                $data['items'], null, $doc->id, $clienteNombre,
-                'Venta Express · ' . ($esBoleta ? 'Boleta' : 'Factura') . ' N° ' . ($bsale['number'] ?? '')
-            );
+            if (!$nota) {
+                app(\App\Services\OrdenTermopanelService::class)->desdeVenta(
+                    $data['items'], null, $doc->id, $clienteNombre,
+                    'Venta Express · ' . ($esBoleta ? 'Boleta' : 'Factura') . ' N° ' . ($bsale['number'] ?? '')
+                );
+            }
         } catch (\Throwable $e) {
             Log::warning('VentaExpress: no se pudieron crear las órdenes de termopanel', ['error' => $e->getMessage()]);
         }
@@ -400,7 +421,182 @@ class VentaExpressController extends Controller
                 'cliente'=> $clienteNombre,
             ],
             'doc_id' => $doc->id,
+            'advertencia' => $advertencia,
         ]);
+    }
+
+    /**
+     * GET /api/venta-express/notas-abiertas?cliente_id= — notas de venta que aún no tienen boleta/factura.
+     * Devuelve total, pagado (abonos) y por cobrar de cada una.
+     */
+    public function notasAbiertas(Request $request)
+    {
+        $conDoc = DB::table('documentos_facturacion')
+            ->whereNotNull('cotizacion_id')
+            ->where('estado', 'emitido')
+            ->whereIn('tipo_documento_bsale_id', [1, 5])
+            ->pluck('cotizacion_id');
+
+        $notas = \App\Models\Cotizacion::with('cliente')
+            ->where('es_nota_venta', true)
+            ->whereNotIn('id', $conDoc)
+            ->when($request->filled('cliente_id'), fn ($q) => $q->where('cliente_id', $request->cliente_id))
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get();
+
+        $pagado = DB::table('ingresos_manuales')
+            ->whereIn('cotizacion_id', $notas->pluck('id'))
+            ->groupBy('cotizacion_id')
+            ->selectRaw('cotizacion_id, SUM(monto) as t')
+            ->pluck('t', 'cotizacion_id');
+
+        return response()->json($notas->map(function ($n) use ($pagado) {
+            $bruto = (int) round(((float) $n->detalles()->sum('total')) * 1.19);
+            $pag   = (float) ($pagado[$n->id] ?? 0);
+
+            return [
+                'id'         => $n->id,
+                'folio'      => 'NV-' . $n->id,
+                'fecha'      => substr((string) $n->fecha, 0, 10),
+                'cliente'    => $n->cliente ? $this->nombreCliente($n->cliente) : null,
+                'cliente_id' => $n->cliente_id,
+                'total'      => $bruto,
+                'pagado'     => $pag,
+                'por_cobrar' => max(0, $bruto - $pag),
+                'pdf'        => $n->public_token ? url('/p/cotizacion/' . $n->public_token) : null,
+            ];
+        })->values());
+    }
+
+    /**
+     * POST /api/venta-express/nota-venta/{id}/emitir — emite la boleta/factura DESDE la nota.
+     * Body: { tipo:'boleta'|'factura', pagos?:[{forma_pago,monto,voucher?}] (los del saldo), referencias?, observaciones? }
+     * Los pagos que ya tenía la nota se reutilizan en el documento (traspaso): el ingreso de la nota y su
+     * conciliación bancaria pasan al documento, y la nota deja de contar como abono (sin doble conteo).
+     * No vuelve a descontar stock ni a crear órdenes de termopanel (ya lo hizo la nota).
+     */
+    public function emitirDesdeNota(Request $request, int $id)
+    {
+        $extra = $request->validate([
+            'tipo'               => 'required|in:boleta,factura',
+            'observaciones'      => 'nullable|string',
+            'pagos'              => 'nullable|array',
+            'pagos.*.forma_pago' => 'required|string',
+            'pagos.*.monto'      => 'required|numeric|min:1',
+            'pagos.*.voucher'    => 'nullable|string',
+            'referencias'            => 'nullable|array',
+            'referencias.*.numero'   => 'required|string',
+            'referencias.*.razon'    => 'nullable|string',
+            'referencias.*.code_sii' => 'nullable|integer',
+            'referencias.*.fecha'    => 'nullable|date',
+        ]);
+
+        $nota = \App\Models\Cotizacion::with('detalles')->where('es_nota_venta', true)->findOrFail($id);
+
+        $yaEmitido = DB::table('documentos_facturacion')
+            ->where('cotizacion_id', $nota->id)->where('estado', 'emitido')
+            ->whereIn('tipo_documento_bsale_id', [1, 5])->exists();
+        if ($yaEmitido) {
+            return response()->json(['success' => false, 'error' => 'Esta nota de venta ya tiene una boleta o factura emitida.'], 422);
+        }
+
+        $items = $nota->detalles->map(function ($d) {
+            $cant  = (float) $d->cantidad;
+            $piezas = null;
+            if ($d->esVidrio && $d->ancho_mm > 0 && $d->alto_mm > 0 && $d->m2 > 0) {
+                $piezas = max(1, (int) round((float) $d->m2 / (((float) $d->ancho_mm / 1000) * ((float) $d->alto_mm / 1000))));
+            }
+
+            return [
+                'nombre'          => $d->descripcion,
+                'producto_nombre' => $d->descripcion,
+                'cantidad'        => $cant,
+                'precio'          => $cant > 0 ? (float) $d->total / $cant : 0,
+                'descuento'       => 0,
+                'producto_id'     => $d->producto_id,
+                'es_vidrio'       => (bool) $d->esVidrio,
+                'ancho'           => $d->ancho_mm ? (int) $d->ancho_mm : null,
+                'alto'            => $d->alto_mm ? (int) $d->alto_mm : null,
+                'piezas'          => $piezas,
+                'pulido'          => (bool) $d->pulido,
+            ];
+        })->values()->all();
+
+        $neto  = array_sum(array_map(fn ($i) => $i['precio'] * $i['cantidad'], $items));
+        $bruto = (int) round($neto * 1.19);
+
+        // Pagos ya hechos en la nota (ingresos) + los que se paguen ahora por el saldo
+        $formaPorIngreso = DB::table('cotizacion_pagos')->where('cotizacion_id', $nota->id)
+            ->whereNotNull('ingreso_manual_id')->get()->keyBy('ingreso_manual_id');
+        $pagos = DB::table('ingresos_manuales')->where('cotizacion_id', $nota->id)->get()
+            ->map(function ($ing) use ($formaPorIngreso) {
+                $p = $formaPorIngreso[$ing->id] ?? null;
+
+                return [
+                    'forma_pago' => $p->forma_pago ?? 'transferencia',
+                    'monto'      => (int) round((float) $ing->monto),
+                    'voucher'    => $p->nro_transaccion ?? null,
+                ];
+            })->values()->all();
+        foreach ($extra['pagos'] ?? [] as $p) {
+            $pagos[] = ['forma_pago' => $p['forma_pago'], 'monto' => (int) round($p['monto']), 'voucher' => $p['voucher'] ?? null];
+        }
+
+        $sumaPagos = array_sum(array_column($pagos, 'monto'));
+        if (abs($sumaPagos - $bruto) > 1) {
+            return response()->json(['success' => false, 'error' => 'Los pagos ($' . number_format($sumaPagos, 0, ',', '.') . ') deben sumar el total de la nota ($' . number_format($bruto, 0, ',', '.') . '). Ingresa el pago del saldo.'], 422);
+        }
+
+        $req = Request::create('/api/venta-express/emitir', 'POST', [
+            'tipo'          => $extra['tipo'],
+            'cliente_id'    => $nota->cliente_id,
+            'observaciones' => $extra['observaciones'] ?? ($nota->observaciones ?: null),
+            'pagos'         => $pagos,
+            'referencias'   => $extra['referencias'] ?? [],
+            'items'         => $items,
+        ]);
+
+        return $this->emitirDocumento($req, $nota);
+    }
+
+    /**
+     * Traspaso: los ingresos («Nota de venta») de la cotización y su conciliación bancaria pasan al documento.
+     * Se borra el ingreso (como ya se hacía a mano al emitir el documento real) y el abono de cotizacion_pagos
+     * queda apuntando al documento. Así Operaciones, EERR y Dashboard cuentan la venta una sola vez.
+     */
+    private function absorberNota(\App\Models\Cotizacion $nota, DocumentoFacturacion $doc): void
+    {
+        DB::transaction(function () use ($nota, $doc) {
+            $movimientos = [];
+            foreach (DB::table('ingresos_manuales')->where('cotizacion_id', $nota->id)->get() as $ing) {
+                foreach (DB::table('ingreso_movimiento')->where('ingreso_id', $ing->id)->get() as $pv) {
+                    $existe = DB::table('venta_movimiento')->where('venta_id', $doc->id)->where('movimiento_id', $pv->movimiento_id)->first();
+                    if ($existe) {
+                        DB::table('venta_movimiento')->where('id', $existe->id)->update(['monto' => $existe->monto + $pv->monto, 'updated_at' => now()]);
+                    } else {
+                        DB::table('venta_movimiento')->insert([
+                            'venta_id' => $doc->id, 'movimiento_id' => $pv->movimiento_id, 'monto' => $pv->monto,
+                            'created_at' => now(), 'updated_at' => now(),
+                        ]);
+                    }
+                    $movimientos[$pv->movimiento_id] = true;
+                }
+                DB::table('ingreso_movimiento')->where('ingreso_id', $ing->id)->delete();
+                DB::table('cotizacion_pagos')->where('ingreso_manual_id', $ing->id)->update([
+                    'documento_id' => $doc->id, 'ingreso_manual_id' => null, 'cuenta_como_abono' => false,
+                    'nota' => 'Absorbido por documento N° ' . $doc->numero_documento_bsale, 'updated_at' => now(),
+                ]);
+                DB::table('ingresos_manuales')->where('id', $ing->id)->delete();
+            }
+
+            foreach (array_keys($movimientos) as $movId) {
+                $monto    = (float) DB::table('movimientos_bancarios')->where('id', $movId)->value('monto');
+                $asignado = (float) DB::table('venta_movimiento')->where('movimiento_id', $movId)->sum('monto')
+                          + (float) DB::table('ingreso_movimiento')->where('movimiento_id', $movId)->sum('monto');
+                DB::table('movimientos_bancarios')->where('id', $movId)->update(['conciliado' => $asignado >= $monto]);
+            }
+        });
     }
 
     /** Crea las líneas (CotizacionDetalle) de una cotización/nota a partir de los ítems de Venta Express. */

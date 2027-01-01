@@ -339,6 +339,8 @@ Route::middleware('auth:api')->group(function () {
     Route::post('/venta-express/emitir',   [\App\Http\Controllers\VentaExpressController::class, 'emitir']);
     Route::post('/venta-express/cotizacion', [\App\Http\Controllers\VentaExpressController::class, 'guardarCotizacion']);
     Route::post('/venta-express/nota-venta', [\App\Http\Controllers\VentaExpressController::class, 'guardarNotaVenta']);
+    Route::get('/venta-express/notas-abiertas', [\App\Http\Controllers\VentaExpressController::class, 'notasAbiertas']);
+    Route::post('/venta-express/nota-venta/{id}/emitir', [\App\Http\Controllers\VentaExpressController::class, 'emitirDesdeNota']);
     Route::get('/ordenes-corte',           [\App\Http\Controllers\VentaExpressController::class, 'ordenesCorte']);
 
     // Conciliación bancaria
