@@ -20,6 +20,7 @@ class Cotizacion extends Model
         return $this->public_token;
     }
     protected $fillable = [
+        'es_nota_venta',
         'cliente_id',
         'cliente_facturacion_id',
         // Persona de contacto de la empresa a la que va dirigida la cotización
@@ -84,6 +85,7 @@ class Cotizacion extends Model
         'winperfil_numeros_previos' => 'array',
         'postventa'             => 'boolean',
         'es_manual'             => 'boolean',
+        'es_nota_venta'         => 'boolean',
         'oculto_operaciones'    => 'boolean',
         'sin_iva'               => 'boolean',
         'facturacion_cerrada'   => 'boolean',

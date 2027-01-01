@@ -2,7 +2,8 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <title>Cotización #{{ $cotizacion->id }}</title>
+  @php $esNota = (bool) ($cotizacion->es_nota_venta ?? false); $folio = $esNota ? 'NV-' . $cotizacion->id : $cotizacion->id; @endphp
+  <title>{{ $esNota ? 'Nota de venta' : 'Cotización' }} {{ $esNota ? '' : '#' }}{{ $folio }}</title>
   <style>
     @page { margin: 16mm 15mm 20mm 15mm; }
 
@@ -141,10 +142,12 @@
     </td>
     <td style="width:42%;">
       <table class="quote-box" align="right">
-        <tr><td colspan="2" class="qb-title">COTIZACIÓN</td></tr>
-        <tr class="qb-row"><td>N°</td><td>{{ $cotizacion->id }}</td></tr>
+        <tr><td colspan="2" class="qb-title">{{ $esNota ? 'NOTA DE VENTA' : 'COTIZACIÓN' }}</td></tr>
+        <tr class="qb-row"><td>N°</td><td>{{ $folio }}</td></tr>
         <tr class="qb-row"><td>Fecha</td><td>{{ \Carbon\Carbon::parse($cotizacion->fecha)->format('d/m/Y') }}</td></tr>
+        @if(!$esNota)
         <tr class="qb-row"><td>Validez</td><td>{{ $validez }} días</td></tr>
+        @endif
       </table>
     </td>
   </tr>
@@ -171,7 +174,7 @@
   </div>
 @endif
 
-<div class="intro">De acuerdo con lo solicitado, presentamos nuestra propuesta comercial:</div>
+<div class="intro">{{ $esNota ? 'Detalle de la venta:' : 'De acuerdo con lo solicitado, presentamos nuestra propuesta comercial:' }}</div>
 
 @if($cotizacion->observaciones)
   <div style="font-size:9.5px; color:#6b7280; margin-bottom:10px;">
@@ -344,6 +347,16 @@
       <table style="width:100%; margin-top:6px;">
         <tr class="total-band"><td>TOTAL</td><td>${{ number_format($totalGeneral, 0, ',', '.') }}</td></tr>
       </table>
+      @if($esNota)
+        @php
+          $abonadoNota = (float) \Illuminate\Support\Facades\DB::table('cotizacion_pagos')->where('cotizacion_id', $cotizacion->id)->sum('monto');
+          $saldoNota   = max(0, $totalGeneral - $abonadoNota);
+        @endphp
+        <table class="sum-inner" style="margin-top:4px;">
+          <tr><td>Pagado</td><td>${{ number_format($abonadoNota, 0, ',', '.') }}</td></tr>
+          <tr><td>Saldo por cobrar</td><td>${{ number_format($saldoNota, 0, ',', '.') }}</td></tr>
+        </table>
+      @endif
     </td>
   </tr>
 </table>
@@ -352,14 +365,16 @@
 @php
   // Condiciones variables desde el ERP si existen (una por línea); si no, las por defecto.
   $condRaw = $cotizacion->condiciones_comerciales ?? null;
-  $condLineas = $condRaw
+  $condLineas = $esNota
+      ? ['Nota de venta: documento de respaldo, no es documento tributario.', 'Valores expresados en pesos chilenos. Precios netos, IVA no incluido.']
+      : ($condRaw
       ? array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', $condRaw))))
       : [
           "Validez de la oferta: {$validez} días corridos.",
           'Valores expresados en pesos chilenos. Precios netos, IVA no incluido.',
           'Forma de pago y plazo de entrega: a convenir.',
           'Despacho e instalación se cotizan por separado si aplica.',
-        ];
+        ]);
   $vend = $cotizacion->vendedor;
   $vendMail = $vend->email ?? null;
   $vendTel  = $vend->phone ?? $vend->telefono ?? null;
@@ -367,7 +382,7 @@
 <table class="bottom">
   <tr>
     <td style="width:58%;">
-      <div class="cond-title">Condiciones comerciales</div>
+      <div class="cond-title">{{ $esNota ? 'Observaciones' : 'Condiciones comerciales' }}</div>
       <div class="cond">
         @foreach($condLineas as $cl)· {{ $cl }}<br>@endforeach
       </div>
@@ -393,11 +408,11 @@
     $pdf->page_text($w - 90, $h - 24, "Página {PAGE_NUM} de {PAGE_COUNT}", $font, 7, [0.70, 0.73, 0.77]);
 
     // Encabezado reducido en páginas 2 en adelante (en el margen superior).
-    $cotId = "{{ $cotizacion->id }}";
+    $cotId = "{{ $folio }}";
     $pdf->page_script('
       if ($PAGE_NUM > 1) {
         $f = $fontMetrics->get_font("helvetica", "bold");
-        $pdf->text(42, 22, "VIALUM   -   Cotización N\xc2\xb0 ' . $cotId . '   -   Página " . $PAGE_NUM . " de " . $PAGE_COUNT, $f, 8, array(0.42, 0.45, 0.50));
+        $pdf->text(42, 22, "VIALUM   -   {{ $esNota ? "Nota de venta" : "Cotización" }} N\xc2\xb0 ' . $cotId . '   -   Página " . $PAGE_NUM . " de " . $PAGE_COUNT, $f, 8, array(0.42, 0.45, 0.50));
       }
     ');
   }

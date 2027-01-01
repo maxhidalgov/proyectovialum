@@ -124,7 +124,7 @@ class VentaExpressController extends Controller
      * Descuenta stock (movimiento tipo 'venta') de los items cuyo producto controla inventario.
      * No bloquea la venta: el stock puede quedar negativo (solo refleja la realidad).
      */
-    private function descontarStock(array $items, int $docId): void
+    private function descontarStock(array $items, int $docId, string $refTipo = 'documento_facturacion', string $nota = 'Venta Express'): void
     {
         $ids = collect($items)->pluck('producto_id')->filter()->unique()->values();
         if ($ids->isEmpty()) {
@@ -153,9 +153,9 @@ class VentaExpressController extends Controller
                 'color_id'        => $it['color_id'] ?? null,
                 'cantidad'        => -1 * $cant,
                 'tipo'            => 'venta',
-                'referencia_tipo' => 'documento_facturacion',
+                'referencia_tipo' => $refTipo,
                 'referencia_id'   => $docId,
-                'nota'            => 'Venta Express',
+                'nota'            => $nota,
             ]);
         }
     }
@@ -403,6 +403,34 @@ class VentaExpressController extends Controller
         ]);
     }
 
+    /** Crea las líneas (CotizacionDetalle) de una cotización/nota a partir de los ítems de Venta Express. */
+    private function crearDetalles(\App\Models\Cotizacion $cot, array $items): void
+    {
+        foreach ($items as $it) {
+            $neto = (float) $it['precio'];
+            $cant = (float) $it['cantidad'];
+            $desc = (float) ($it['descuento'] ?? 0);
+            $esVidrio = (bool) ($it['es_vidrio'] ?? false);
+
+            \App\Models\CotizacionDetalle::create([
+                'cotizacion_id'   => $cot->id,
+                'producto_id'     => $it['producto_id'] ?? null,
+                'tipo_item'       => !empty($it['producto_id']) ? 'producto' : 'item_libre',
+                'descripcion'     => $it['nombre'],
+                'cantidad'        => $cant,
+                'precio_unitario' => round($neto),
+                'total'           => round($neto * $cant * (1 - $desc / 100)),
+                'esVidrio'        => $esVidrio,
+                'ancho_mm'        => $it['ancho'] ?? null,
+                'alto_mm'         => $it['alto'] ?? null,
+                'm2'              => ($esVidrio && !empty($it['ancho']) && !empty($it['alto']))
+                    ? round(($it['ancho'] / 1000) * ($it['alto'] / 1000) * ($it['piezas'] ?? 1), 4)
+                    : null,
+                'pulido'          => (bool) ($it['pulido'] ?? false),
+            ]);
+        }
+    }
+
     /**
      * POST /api/venta-express/cotizacion — crea una cotización interna (no toca Bsale).
      * Cliente obligatorio. Queda en estado Evaluación para seguir el flujo normal.
@@ -455,31 +483,130 @@ class VentaExpressController extends Controller
             'total'                => round($total),
         ]);
 
-        foreach ($data['items'] as $it) {
-            $neto = (float) $it['precio'];
-            $cant = (float) $it['cantidad'];
-            $desc = (float) ($it['descuento'] ?? 0);
-            $esVidrio = (bool) ($it['es_vidrio'] ?? false);
-
-            \App\Models\CotizacionDetalle::create([
-                'cotizacion_id'   => $cot->id,
-                'producto_id'     => $it['producto_id'] ?? null,
-                'tipo_item'       => !empty($it['producto_id']) ? 'producto' : 'item_libre',
-                'descripcion'     => $it['nombre'],
-                'cantidad'        => $cant,
-                'precio_unitario' => round($neto),
-                'total'           => round($neto * $cant * (1 - $desc / 100)),
-                'esVidrio'        => $esVidrio,
-                'ancho_mm'        => $it['ancho'] ?? null,
-                'alto_mm'         => $it['alto'] ?? null,
-                'm2'              => ($esVidrio && !empty($it['ancho']) && !empty($it['alto']))
-                    ? round(($it['ancho'] / 1000) * ($it['alto'] / 1000) * ($it['piezas'] ?? 1), 4)
-                    : null,
-                'pulido'          => (bool) ($it['pulido'] ?? false),
-            ]);
-        }
+        $this->crearDetalles($cot, $data['items']);
 
         return response()->json(['success' => true, 'cotizacion_id' => $cot->id]);
+    }
+
+    /**
+     * POST /api/venta-express/nota-venta — venta rápida de respaldo (no toca Bsale).
+     * Crea una cotización APROBADA marcada como nota de venta (folio NV-<id>), con cliente obligatorio.
+     * Pagos opcionales (abonos): cada uno crea un ingreso manual "Nota de venta" + cotizacion_pagos.
+     * Lo no pagado queda por cobrar. Descuenta stock (referencia 'cotizacion', así la factura posterior
+     * no lo descuenta de nuevo) y manda a Órdenes de termopanel los termopaneles propios.
+     */
+    public function guardarNotaVenta(Request $request)
+    {
+        $data = $request->validate([
+            'cliente_id'          => 'required|integer|exists:clientes,id',
+            'contacto_id'         => 'nullable|integer|exists:cliente_contactos,id',
+            'observaciones'       => 'nullable|string',
+            'items'               => 'required|array|min:1',
+            'items.*.nombre'      => 'required|string',
+            'items.*.cantidad'    => 'required|numeric|min:0.0001',
+            'items.*.precio'      => 'required|numeric|min:0',
+            'items.*.descuento'   => 'nullable|numeric|min:0|max:100',
+            'items.*.producto_id' => 'nullable|integer',
+            'items.*.color_id'    => 'nullable|integer',
+            'items.*.es_vidrio'   => 'nullable|boolean',
+            'items.*.ancho'       => 'nullable|integer',
+            'items.*.alto'        => 'nullable|integer',
+            'items.*.piezas'      => 'nullable|integer',
+            'items.*.pulido'      => 'nullable|boolean',
+            'items.*.pcp_id'      => 'nullable|integer',
+            'items.*.separador'   => 'nullable|string|in:' . implode(',', \App\Services\OrdenTermopanelService::SEPARADORES),
+            'pagos'               => 'nullable|array',
+            'pagos.*.forma_pago'  => 'required|string|in:efectivo,transferencia,tarjeta_debito,tarjeta_credito,cheque,webpay',
+            'pagos.*.monto'       => 'required|numeric|gt:0',
+            'pagos.*.voucher'     => 'nullable|string|max:60',
+        ]);
+
+        $neto = 0;
+        foreach ($data['items'] as $it) {
+            $neto += (float) $it['precio'] * (float) $it['cantidad'] * (1 - (float) ($it['descuento'] ?? 0) / 100);
+        }
+        $neto  = round($neto);
+        $bruto = round($neto * 1.19);
+
+        $pagos  = $data['pagos'] ?? [];
+        $pagado = round(array_sum(array_map(fn ($p) => (float) $p['monto'], $pagos)));
+        if ($pagado > $bruto + 1) {
+            return response()->json(['error' => 'Los pagos ($' . number_format($pagado, 0, ',', '.') . ') superan el total de la nota ($' . number_format($bruto, 0, ',', '.') . ').'], 422);
+        }
+
+        $contacto = null;
+        if (!empty($data['contacto_id'])) {
+            $contacto = \App\Models\ClienteContacto::where('id', $data['contacto_id'])
+                ->where('cliente_id', $data['cliente_id'])->first();
+            if (!$contacto) {
+                return response()->json(['error' => 'El contacto elegido no pertenece a ese cliente.'], 422);
+            }
+        }
+
+        $estadoAprobada = \App\Models\EstadoCotizacion::where('nombre', 'Aprobada')->value('id') ?? 2;
+        $cliente = \App\Models\Cliente::find($data['cliente_id']);
+        $clienteNombre = $cliente ? $this->nombreCliente($cliente) : null;
+
+        $cot = DB::transaction(function () use ($data, $neto, $estadoAprobada, $contacto, $pagos) {
+            $cot = \App\Models\Cotizacion::create([
+                'cliente_id'           => $data['cliente_id'],
+                'contacto_id'          => $contacto?->id,
+                'contacto_nombre'      => $contacto?->nombre,
+                'vendedor_id'          => auth()->id() ?? 1,
+                'fecha'                => now()->toDateString(),
+                'estado_cotizacion_id' => $estadoAprobada,
+                'observaciones'        => $data['observaciones'] ?? null,
+                'total'                => $neto,
+                'es_nota_venta'        => true,
+            ]);
+
+            $this->crearDetalles($cot, $data['items']);
+
+            foreach ($pagos as $p) {
+                $nro = $p['voucher'] ?? null;
+                $ingreso = \App\Models\IngresoManual::create([
+                    'cotizacion_id' => $cot->id,
+                    'fecha'         => now()->toDateString(),
+                    'monto'         => $p['monto'],
+                    'descripcion'   => 'Nota de venta NV-' . $cot->id . ' · ' . $p['forma_pago'] . ($nro ? ' · voucher ' . $nro : ''),
+                    'categoria'     => 'Nota de venta',
+                    'notas'         => 'Pago registrado en Venta Express',
+                ]);
+                DB::table('cotizacion_pagos')->insert([
+                    'cotizacion_id'     => $cot->id,
+                    'fecha'             => now()->toDateString(),
+                    'monto'             => $p['monto'],
+                    'forma_pago'        => $p['forma_pago'],
+                    'nro_transaccion'   => $nro,
+                    'documento_id'      => null,
+                    'ingreso_manual_id' => $ingreso->id,
+                    'cuenta_como_abono' => true,
+                    'origen'            => 'venta_express',
+                    'created_at'        => now(),
+                    'updated_at'        => now(),
+                ]);
+            }
+
+            $this->descontarStock($data['items'], $cot->id, 'cotizacion', 'Nota de venta NV-' . $cot->id);
+
+            return $cot;
+        });
+
+        // Termopaneles propios → Órdenes de termopanel (nunca bloquea la nota)
+        try {
+            app(\App\Services\OrdenTermopanelService::class)->desdeVenta($data['items'], $cot->id, null, $clienteNombre, 'Venta Express · Nota de venta NV-' . $cot->id);
+        } catch (\Throwable $e) {
+            \Log::warning('Nota de venta: no se pudieron crear órdenes de termopanel: ' . $e->getMessage());
+        }
+
+        return response()->json([
+            'success'       => true,
+            'cotizacion_id' => $cot->id,
+            'folio'         => 'NV-' . $cot->id,
+            'total'         => $bruto,
+            'pagado'        => $pagado,
+            'por_cobrar'    => max(0, $bruto - $pagado),
+        ]);
     }
 
     /**

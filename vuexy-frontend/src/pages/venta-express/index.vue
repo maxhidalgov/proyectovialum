@@ -418,6 +418,14 @@
                   :loading="emitiendo && tipoElegido === 'factura'" @click="confirmarTipo('factura')">
               <VIcon start>mdi-file-document-outline</VIcon> Factura
             </VBtn>
+            <VDivider />
+            <VBtn size="large" color="warning" variant="tonal" :disabled="!puedeNota"
+                  :loading="emitiendo && tipoElegido === 'nota_venta'" @click="confirmarTipo('nota_venta')">
+              <VIcon start>mdi-note-text-outline</VIcon> Nota de venta (respaldo)
+            </VBtn>
+            <div class="text-caption text-medium-emphasis mt-n2">
+              No va al SII. Pagado ahora: {{ clp(totalPagosNota) }}; el resto queda por cobrar. Requiere cliente.
+            </div>
           </div>
 
           <p v-if="!puedeBoleta" class="text-caption text-warning mt-3 mb-0">
@@ -549,6 +557,9 @@
           <h2 class="text-h6 font-weight-bold mb-1">{{ resultado.tipo }} {{ resultado.cotizacion_id ? 'creada' : 'emitida' }}</h2>
           <p class="text-body-2 mb-1">N° {{ resultado.numero }} · {{ resultado.cliente }}</p>
           <p class="text-h6 font-weight-bold text-success">{{ clp(resultado.total) }}</p>
+          <p v-if="resultado.por_cobrar !== undefined" class="text-body-2 mb-0" :class="resultado.por_cobrar > 0 ? 'text-warning' : 'text-success'">
+            {{ resultado.por_cobrar > 0 ? `Pagado ${clp(resultado.pagado)} · Por cobrar ${clp(resultado.por_cobrar)}` : 'Pagada completa' }}
+          </p>
           <VBtn
             v-if="resultado.vidrios && resultado.vidrios.length"
             block
@@ -863,6 +874,13 @@ const esTarjeta = (fp) => ['tarjeta_debito', 'tarjeta_credito', 'webpay'].includ
 const totalPagos = computed(() => pagos.value.reduce((s, p) => s + (Number(p.monto) || 0), 0))
 const pagosOk = computed(() => Math.abs(totalPagos.value - totalBruto.value) < 1)
 const vouchersOk = computed(() => pagos.value.every(p => !esTarjeta(p.forma_pago) || !!p.voucher))
+// Nota de venta: los pagos son opcionales (abonos). Solo cuentan las filas con monto; lo que falte queda por cobrar.
+const pagosNota = computed(() => pagos.value.filter(p => Number(p.monto) > 0))
+const totalPagosNota = computed(() => pagosNota.value.reduce((s, p) => s + Number(p.monto), 0))
+const pagosNotaOk = computed(() =>
+  totalPagosNota.value <= totalBruto.value + 1 &&
+  pagosNota.value.every(p => !esTarjeta(p.forma_pago) || !!p.voucher)
+)
 
 function agregarPago() {
   const restante = Math.max(0, totalBruto.value - totalPagos.value)
@@ -935,6 +953,7 @@ const puedeEmitir = computed(() => {
   if (!items.value.length) return false
   if (items.value.some(it => !it.nombre || !(Number(it.cantidad) > 0))) return false
   if (tipo.value === 'cotizacion') return !!cliente.value // cliente obligatorio, sin Bsale
+  if (tipo.value === 'nota_venta') return !!cliente.value && pagosNotaOk.value
   if (tipo.value === 'factura' && (!cliente.value || !cliente.value.bsale_id)) return false
   if (!pagosOk.value) return false
   if (!vouchersOk.value) return false
@@ -956,6 +975,7 @@ const puedeBoleta = computed(() =>
 )
 const puedeFactura = computed(() => puedeBoleta.value && !!cliente.value && !!cliente.value.bsale_id)
 const puedeCotizacion = computed(() => itemsOk.value && !!cliente.value)
+const puedeNota = computed(() => itemsOk.value && !!cliente.value && pagosNotaOk.value)
 
 async function confirmarTipo(t) {
   tipo.value = t
@@ -979,6 +999,8 @@ function itemsPayload() {
     alto: it.vidrio?.alto,
     piezas: it.vidrio?.piezas,
     pulido: it.vidrio?.pulido,
+    pcp_id: it.vidrio ? (it.pcp_id || undefined) : undefined,
+    separador: it.vidrio ? (it.separador || undefined) : undefined,
   }))
 }
 
@@ -1007,9 +1029,44 @@ async function guardarCotizacion() {
   }
 }
 
+async function guardarNotaVenta() {
+  emitiendo.value = true
+  try {
+    const { data } = await api.post('/api/venta-express/nota-venta', {
+      cliente_id: cliente.value.id,
+      observaciones: observaciones.value || undefined,
+      items: itemsPayload(),
+      pagos: pagosNota.value.map(p => ({ forma_pago: p.forma_pago, monto: Number(p.monto), voucher: p.voucher || undefined })),
+    })
+    // Link público del PDF (mismo que usa Cotizaciones para compartir)
+    let pdf = ''
+    try {
+      const r = await api.get(`/api/cotizaciones/${data.cotizacion_id}/public-link`)
+      pdf = r.data?.url || ''
+    } catch { /* el PDF se puede abrir luego desde Cotizaciones */ }
+    resultado.value = {
+      show: true,
+      tipo: 'Nota de venta',
+      numero: data.folio,
+      total: data.total,
+      pdf,
+      cliente: cliente.value.nombre,
+      vidrios: items.value.filter(it => it.vidrio).map(it => it.vidrio),
+      cotizacion_id: data.cotizacion_id,
+      por_cobrar: data.por_cobrar,
+      pagado: data.pagado,
+    }
+  } catch (e) {
+    snackMsg(e.response?.data?.error || e.response?.data?.message || 'No se pudo guardar la nota de venta', 'error')
+  } finally {
+    emitiendo.value = false
+  }
+}
+
 async function emitir() {
   if (!puedeEmitir.value) return
   if (tipo.value === 'cotizacion') return guardarCotizacion()
+  if (tipo.value === 'nota_venta') return guardarNotaVenta()
   emitiendo.value = true
   try {
     const { data } = await api.post('/api/venta-express/emitir', {
