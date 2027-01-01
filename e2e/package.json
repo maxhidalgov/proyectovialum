@@ -1,0 +1,12 @@
+{
+  "name": "vialum-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Pruebas de pantalla (navegador real) de ProyectoVialum. Todo en entorno desechable.",
+  "scripts": {
+    "probar": "node run.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0"
+  }
+}
